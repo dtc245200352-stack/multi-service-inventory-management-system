@@ -29,6 +29,10 @@ public sealed class InventoryStore
             Id TEXT PRIMARY KEY, ProductId TEXT NOT NULL REFERENCES Products(Id), Delta INTEGER NOT NULL,
             OrderId TEXT, Reason TEXT NOT NULL, CreatedAt INTEGER NOT NULL);
           CREATE INDEX IF NOT EXISTS IX_Movements_Product ON StockMovements(ProductId,CreatedAt);
+          CREATE TABLE IF NOT EXISTS ProductEvents(Id TEXT PRIMARY KEY,ProductId TEXT NOT NULL,
+            Action TEXT NOT NULL,ActorId TEXT NOT NULL,ActorName TEXT NOT NULL,Reason TEXT NOT NULL,
+            BeforeJson TEXT NOT NULL,AfterJson TEXT NOT NULL,CreatedAt INTEGER NOT NULL);
+          CREATE INDEX IF NOT EXISTS IX_Events_Product ON ProductEvents(ProductId,CreatedAt);
           """;
         command.ExecuteNonQuery();
         using (var tx = db.BeginTransaction(deferred: false))
@@ -37,7 +41,12 @@ public sealed class InventoryStore
             bool hasActive = false;
             using (var reader = columns.ExecuteReader()) while (reader.Read()) if (reader.GetString(1) == "IsActive") hasActive = true;
             if (!hasActive) { using var alter = Command(db, tx, "ALTER TABLE Products ADD COLUMN IsActive INTEGER NOT NULL DEFAULT 1 CHECK(IsActive IN (0,1))"); alter.ExecuteNonQuery(); }
-            using var version = Command(db, tx, "PRAGMA user_version=2"); version.ExecuteNonQuery(); tx.Commit();
+            using var movementColumns = Command(db, tx, "PRAGMA table_info(StockMovements)");
+            var names = new HashSet<string>();
+            using (var reader = movementColumns.ExecuteReader()) while (reader.Read()) names.Add(reader.GetString(1));
+            foreach (var column in new[] { "ActorId", "ActorName" }) if (!names.Contains(column))
+            { using var alter = Command(db, tx, $"ALTER TABLE StockMovements ADD COLUMN {column} TEXT NOT NULL DEFAULT ''"); alter.ExecuteNonQuery(); }
+            using var version = Command(db, tx, "PRAGMA user_version=3"); version.ExecuteNonQuery(); tx.Commit();
         }
         if (config.GetValue<bool>("SeedDemo")) Seed();
     }
@@ -71,12 +80,12 @@ public sealed class InventoryStore
         using var count = Command(db, tx, "SELECT COUNT(*) FROM StockMovements WHERE ProductId=$id", ("$id", id));
         var result = new MovementPage { Total = (long)count.ExecuteScalar()!, Page = query.Page, PageSize = query.PageSize };
         using var rows = Command(db, tx,
-            "SELECT Id,Delta,OrderId,Reason,CreatedAt FROM StockMovements WHERE ProductId=$id ORDER BY CreatedAt DESC,Id DESC LIMIT $limit OFFSET $offset",
+            "SELECT Id,Delta,OrderId,Reason,CreatedAt,ActorId,ActorName FROM StockMovements WHERE ProductId=$id ORDER BY CreatedAt DESC,Id DESC LIMIT $limit OFFSET $offset",
             ("$id", id), ("$limit", query.PageSize), ("$offset", (long)(query.Page - 1) * query.PageSize));
         using var reader = rows.ExecuteReader();
         while (reader.Read()) result.Items.Add(new StockMovement {
             Id = reader.GetString(0), Delta = reader.GetInt32(1), OrderId = reader.IsDBNull(2) ? "" : reader.GetString(2),
-            Reason = reader.GetString(3), CreatedAt = reader.GetInt64(4)
+            Reason = reader.GetString(3), CreatedAt = reader.GetInt64(4), Actor = new() { Id = reader.GetString(5), Name = reader.GetString(6) }
         });
         return result;
     }
@@ -90,8 +99,8 @@ public sealed class InventoryStore
         try
         {
             using var insert = Command(db, tx, "INSERT INTO Products(Id,Sku,Name,PriceVnd,Stock) VALUES($id,$sku,$name,$price,$stock)", ("$id", id), ("$sku", sku), ("$name", name), ("$price", request.PriceVnd), ("$stock", request.InitialStock));
-            insert.ExecuteNonQuery(); Movement(db, tx, id, request.InitialStock, null, "Initial stock");
-            var product = Find(db, tx, id)!; tx.Commit(); return product;
+            insert.ExecuteNonQuery(); Movement(db, tx, id, request.InitialStock, null, "Initial stock", request.Actor);
+            var product = Find(db, tx, id)!; Audit(db, tx, product.Id, "Created", request.Actor, "Tạo sản phẩm", null, product); tx.Commit(); return product;
         }
         catch (SqliteException ex) when (ex.SqliteErrorCode == 19) { throw Error(StatusCode.AlreadyExists, "Mã SKU đã tồn tại."); }
     }
@@ -105,7 +114,7 @@ public sealed class InventoryStore
         if (product.Version != request.ExpectedVersion) throw Error(StatusCode.Aborted, "Sản phẩm đã thay đổi. Hãy mở lại biểu mẫu.");
         using var update = Command(db, tx, "UPDATE Products SET Name=$name,PriceVnd=$price,IsActive=$active,Version=Version+1 WHERE Id=$id",
             ("$id", product.Id), ("$name", name), ("$price", request.PriceVnd), ("$active", request.IsActive ? 1 : 0));
-        update.ExecuteNonQuery(); var result = Find(db, tx, product.Id)!; tx.Commit(); return result;
+        update.ExecuteNonQuery(); var result = Find(db, tx, product.Id)!; Audit(db, tx, product.Id, "Updated", request.Actor, "Cập nhật thông tin / trạng thái bán", product, result); tx.Commit(); return result;
     }
     public Product Adjust(StockAdjustment request)
     {
@@ -117,8 +126,8 @@ public sealed class InventoryStore
         var stock = (long)product.Stock + request.Delta;
         if (stock is < 0 or > 1000000000) throw Error(StatusCode.FailedPrecondition, "Số lượng tồn sau điều chỉnh không hợp lệ.");
         using var update = Command(db, tx, "UPDATE Products SET Stock=$stock,Version=Version+1 WHERE Id=$id", ("$stock", stock), ("$id", product.Id)); update.ExecuteNonQuery();
-        Movement(db, tx, product.Id, request.Delta, null, request.Reason.Trim());
-        var result = Find(db, tx, product.Id)!; tx.Commit(); return result;
+        Movement(db, tx, product.Id, request.Delta, null, request.Reason.Trim(), request.Actor);
+        var result = Find(db, tx, product.Id)!; Audit(db, tx, product.Id, "StockAdjusted", request.Actor, request.Reason.Trim(), product, result); tx.Commit(); return result;
     }
     public StockCheck Check(IEnumerable<StockItem> items)
     {
@@ -163,7 +172,7 @@ public sealed class InventoryStore
         {
             using var update = Command(db, tx, "UPDATE Products SET Stock=Stock-$quantity,Version=Version+1 WHERE Id=$id AND Stock >= $quantity", ("$id", item.ProductId), ("$quantity", item.Quantity));
             if (update.ExecuteNonQuery() != 1) throw Error(StatusCode.Aborted, "Tồn kho thay đổi, hãy thử lại với cùng OrderId.");
-            Movement(db, tx, item.ProductId, -item.Quantity, request.OrderId, "Order accepted");
+            Movement(db, tx, item.ProductId, -item.Quantity, request.OrderId, "Order accepted", request.Actor);
         }
         using var receipt = Command(db, tx, "INSERT INTO Deductions(OrderId,RequestHash,ResultJson,CreatedAt) VALUES($id,$hash,$result,$now)", ("$id", request.OrderId), ("$hash", hash), ("$result", JsonFormatter.Default.Format(result)), ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         receipt.ExecuteNonQuery(); ct.ThrowIfCancellationRequested(); tx.Commit(); return result;
@@ -175,15 +184,46 @@ public sealed class InventoryStore
             throw Error(StatusCode.InvalidArgument, "Đơn cần 1–50 sản phẩm khác nhau, số lượng mỗi dòng từ 1–1000.");
         return list.Select(i => new StockItem { ProductId = Guid.Parse(i.ProductId).ToString(), Quantity = i.Quantity }).OrderBy(i => i.ProductId, StringComparer.Ordinal).ToList();
     }
-    private static void Movement(SqliteConnection db, SqliteTransaction tx, string id, int delta, string? orderId, string reason)
+    private static void Movement(SqliteConnection db, SqliteTransaction tx, string id, int delta, string? orderId, string reason, Actor? actor)
     {
-        using var insert = Command(db, tx, "INSERT INTO StockMovements(Id,ProductId,Delta,OrderId,Reason,CreatedAt) VALUES($id,$product,$delta,$order,$reason,$now)", ("$id", Guid.NewGuid().ToString()), ("$product", id), ("$delta", delta), ("$order", (object?)orderId ?? DBNull.Value), ("$reason", reason), ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())); insert.ExecuteNonQuery();
+        using var insert = Command(db, tx, "INSERT INTO StockMovements(Id,ProductId,Delta,OrderId,Reason,CreatedAt,ActorId,ActorName) VALUES($id,$product,$delta,$order,$reason,$now,$actor,$actorName)", ("$id", Guid.NewGuid().ToString()), ("$product", id), ("$delta", delta), ("$order", (object?)orderId ?? DBNull.Value), ("$reason", reason), ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()), ("$actor", actor?.Id ?? ""), ("$actorName", actor?.Name ?? "")); insert.ExecuteNonQuery();
+    }
+    private static void Audit(SqliteConnection db, SqliteTransaction tx, string productId, string action, Actor? actor, string reason, Product? before, Product after)
+    {
+        using var command = Command(db, tx, "INSERT INTO ProductEvents VALUES($id,$product,$action,$actor,$name,$reason,$before,$after,$now)",
+            ("$id", Guid.NewGuid().ToString()), ("$product", productId), ("$action", action), ("$actor", actor?.Id ?? ""), ("$name", actor?.Name ?? ""),
+            ("$reason", reason), ("$before", before is null ? "" : JsonFormatter.Default.Format(before)), ("$after", JsonFormatter.Default.Format(after)), ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        command.ExecuteNonQuery();
+    }
+    public ProductEventPage Events(MovementQuery query)
+    {
+        if (!Guid.TryParse(query.ProductId, out var id) || query.Page is < 1 or > 1000000 || query.PageSize is < 1 or > 100)
+            throw Error(StatusCode.InvalidArgument, "Tham số phân trang không hợp lệ.");
+        using var db = Open(); using var tx = db.BeginTransaction(deferred: true);
+        if (Find(db, tx, id.ToString()) is null) throw Error(StatusCode.NotFound, "Không tìm thấy sản phẩm.");
+        using var count = Command(db, tx, "SELECT COUNT(*) FROM ProductEvents WHERE ProductId=$id", ("$id", id.ToString()));
+        var result = new ProductEventPage { Total = (long)count.ExecuteScalar()!, Page = query.Page, PageSize = query.PageSize };
+        using var rows = Command(db, tx, "SELECT Id,Action,ActorId,ActorName,Reason,BeforeJson,AfterJson,CreatedAt FROM ProductEvents WHERE ProductId=$id ORDER BY CreatedAt DESC,Id DESC LIMIT $limit OFFSET $offset",
+            ("$id", id.ToString()), ("$limit", query.PageSize), ("$offset", (long)(query.Page - 1) * query.PageSize));
+        using var reader = rows.ExecuteReader();
+        while (reader.Read()) result.Items.Add(new ProductEvent { Id = reader.GetString(0), Action = reader.GetString(1), Actor = new() { Id = reader.GetString(2), Name = reader.GetString(3) }, Reason = reader.GetString(4), BeforeJson = reader.GetString(5), AfterJson = reader.GetString(6), CreatedAt = reader.GetInt64(7) });
+        return result;
+    }
+    public InventorySummary Summary()
+    {
+        using var db = Open(); using var tx = db.BeginTransaction(deferred: true);
+        using var totals = Command(db, tx, "SELECT COUNT(*),COALESCE(SUM(IsActive),0),COALESCE(SUM(Stock),0),COALESCE(SUM(IsActive=1 AND Stock BETWEEN 1 AND 10),0),COALESCE(SUM(IsActive=1 AND Stock=0),0) FROM Products");
+        var result = new InventorySummary { GeneratedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
+        using (var reader = totals.ExecuteReader()) { reader.Read(); result.Products = reader.GetInt64(0); result.ActiveProducts = reader.GetInt64(1); result.StockUnits = reader.GetInt64(2); result.LowStock = reader.GetInt64(3); result.OutOfStock = reader.GetInt64(4); }
+        using var attention = Command(db, tx, "SELECT Id,Sku,Name,PriceVnd,Stock,Version,IsActive FROM Products WHERE IsActive=1 AND Stock<=10 ORDER BY Stock,Sku LIMIT 10");
+        using var rows = attention.ExecuteReader(); while (rows.Read()) result.Attention.Add(Read(rows));
+        return result;
     }
     private void Seed()
     {
         if (List().Products.Count > 0) return;
         foreach (var item in new[] { ("KB-01", "Bàn phím cơ", 850000L, 20), ("MS-02", "Chuột không dây", 320000L, 35), ("MN-03", "Màn hình 24 inch", 2800000L, 8), ("HP-04", "Tai nghe", 590000L, 0), ("CB-05", "Cáp USB-C", 150000L, 50), ("ST-06", "Giá đỡ laptop", 420000L, 12) })
-            Create(new() { Sku = item.Item1, Name = item.Item2, PriceVnd = item.Item3, InitialStock = item.Item4 });
+            Create(new() { Sku = item.Item1, Name = item.Item2, PriceVnd = item.Item3, InitialStock = item.Item4, Actor = new() { Id = "system", Name = "Dữ liệu demo" } });
     }
     private static RpcException Error(StatusCode code, string message) => new(new Status(code, message));
 }

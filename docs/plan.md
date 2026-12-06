@@ -1,10 +1,10 @@
 # Kế hoạch 4 tuần — Đề tài 13
 
-Cập nhật 03/12/2026. Hạn nộp người thực hiện cho biết là khoảng 4 tuần nữa; 31/12 là mốc dự kiến, chưa phải hạn chính thức. Kế hoạch này dành riêng cho **quản lý tồn kho đa dịch vụ**.
+Cập nhật 06/12/2026. Hạn nộp người thực hiện cho biết là khoảng 4 tuần nữa; 31/12 là mốc dự kiến, chưa phải hạn chính thức. Kế hoạch này dành riêng cho **quản lý tồn kho đa dịch vụ**.
 
 ## Tuần 1: hoàn thiện chức năng và nền tảng sử dụng (03–09/12)
 
-**Phần hiện thực và kiểm chứng tuần 1 đã hoàn thành sớm trong ngày 03/12.** Chi tiết ở verification.md; tuần 2–4 vẫn là kế hoạch chưa hoàn thành.
+**Phần hiện thực và kiểm chứng tuần 1 đã hoàn thành sớm trong ngày 03/12.** Chi tiết ở verification.md; phần tuần 2 được triển khai ngày 05/12 và chốt kiểm chứng ngày 06/12. Tuần 3–4 vẫn là kế hoạch chưa hoàn thành.
 
 Các ngày dưới đây là mốc phân bổ công việc, không phải lịch tự chạy. Phần làm sớm được ghi đúng ngày thực tế 03/12, không tạo commit giả theo ngày.
 
@@ -37,17 +37,21 @@ REST tối thiểu đã có: POST /orders, GET /orders/{id}, GET /products. gRPC
 
 Đăng nhập/phân quyền, giỏ nháp, lịch sử, idempotency và retry là phần bổ sung để bản nộp chỉn chu. Không cần thêm RabbitMQ/SignalR của đề tài cũ.
 
-## Tuần 2: hoàn thiện nghiệp vụ và vận hành demo (10–16/12)
+## Tuần 2: hoàn thiện nghiệp vụ và vận hành demo (mốc dự kiến 10–16/12)
 
-| Ngày | Công việc | Kết quả cần có |
+**Tuần 2 đã hoàn thiện phần hiện thực, tài liệu và kiểm chứng ngày 06/12/2026.** Phần việc được thực hiện sớm ngày **05–06/12/2026**. Ngày trong bảng là mốc kế hoạch ban đầu, không phải ngày commit được tạo giả.
+
+| Mốc kế hoạch | Công việc | Kết quả thực tế |
 | --- | --- | --- |
-| 10/12 | Ghi người thực hiện điều chỉnh kho và thao tác quan trọng | Lịch sử có tài khoản, thời gian, lý do; lấy danh tính từ server |
-| 11/12 | Thống kê tồn, hàng sắp hết và đơn theo trạng thái | Số liệu đọc từ backend, giải thích rõ ý nghĩa từng chỉ số |
-| 12/12 | Rà lỗi mất kết nối, Pending, thao tác đồng thời | Thông báo dễ hiểu; không mất đơn hoặc trừ kho lặp |
-| 13/12 | Rà các biểu mẫu và quyền trên giao diện lẫn API | Bộ ca kiểm tra tương ứng thay đổi; không chỉ kiểm tra nút ẩn |
-| 14/12 | Kiểm tra cài từ bản checkout sạch | README chạy được, tài khoản/secret tạo đúng, không phụ thuộc dữ liệu máy làm |
-| 15/12 | Chuẩn bị dữ liệu demo và hướng dẫn sao lưu/khôi phục | Có thể chạy lại demo và phục hồi cả hai DB |
-| 16/12 | Tổng duyệt, sửa lỗi, chốt phiên bản chức năng | Build/test đạt; commit/tag và ghi rõ hạn chế |
+| 10/12 | Ghi người thực hiện điều chỉnh kho và thao tác quan trọng | Đã có Actor từ server, nhật ký sản phẩm trước/sau, người tạo đơn và lịch sử trạng thái |
+| 11/12 | Thống kê tồn, hàng sắp hết và đơn theo trạng thái | Đã có trang Thống kê, số liệu backend, thời điểm cập nhật và giải thích từng chỉ số |
+| 12/12 | Rà lỗi mất kết nối, Pending, thao tác đồng thời | Đã kiểm tra tự phục hồi, chống trừ lặp; UI vẫn tra cứu đơn khi kho gián đoạn |
+| 13/12 | Rà biểu mẫu và quyền UI/API | Đã sửa retry điều chỉnh kho; 81/81 ca tích hợp đạt; kiểm tra UI desktop/390px |
+| 14/12 | Cài từ mã nguồn sạch | Bản xuất Git sạch restore/build đạt; runner tạo 3 tài khoản, 2 DB, 6 sản phẩm và restart giữ dữ liệu |
+| 15/12 | Dữ liệu demo và sao lưu/khôi phục | Runner hỗ trợ data-dir riêng; gói hai DB có checksum; restore vào thư mục mới, kiểm thử phục hồi đạt |
+| 16/12 | Tổng duyệt và chốt phiên bản | Tổng duyệt đạt; tài liệu chạy/demo/kiến trúc cập nhật; phiên bản phát hành v0.2.0-week2 |
+
+Không cần chờ đến ngày 10/12 để làm tuần 2; tiến độ tính theo phần việc đã được kiểm chứng. Báo cáo và slide vẫn ở tuần 3, chưa được tính vào phần hoàn thành này.
 
 ## Tuần 3: bộ tài liệu nộp (17–23/12)
 

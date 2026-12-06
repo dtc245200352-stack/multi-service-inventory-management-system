@@ -2,6 +2,8 @@ syntax = "proto3";
 option csharp_namespace = "Stockflow.Contracts";
 package stockflow.v1;
 service Inventory {
+  rpc GetSummary (Empty) returns (InventorySummary);
+  rpc ListProductEvents (MovementQuery) returns (ProductEventPage);
   rpc ListStockMovements (MovementQuery) returns (MovementPage);
   rpc UpdateProduct (ProductUpdate) returns (Product);
   rpc Ping (Empty) returns (ServiceInfo);
@@ -15,17 +17,22 @@ message Empty {}
 message ServiceInfo { string name = 1; }
 message Product { string id = 1; string sku = 2; string name = 3; int64 price_vnd = 4; int32 stock = 5; int64 version = 6; bool is_active = 7; }
 message ProductList { repeated Product products = 1; }
-message NewProduct { string sku = 1; string name = 2; int64 price_vnd = 3; int32 initial_stock = 4; }
-message StockAdjustment { string product_id = 1; int32 delta = 2; int64 expected_version = 3; string reason = 4; }
+message NewProduct { string sku = 1; string name = 2; int64 price_vnd = 3; int32 initial_stock = 4; Actor actor = 5; }
+message StockAdjustment { string product_id = 1; int32 delta = 2; int64 expected_version = 3; string reason = 4; Actor actor = 5; }
 message StockItem { string product_id = 1; int32 quantity = 2; }
 message StockRequest { repeated StockItem items = 1; }
 message StockCheck { bool sufficient = 1; string reason = 2; }
-message DeductionRequest { string order_id = 1; repeated StockItem items = 2; }
+message DeductionRequest { string order_id = 1; repeated StockItem items = 2; Actor actor = 3; }
 message OrderLine { string product_id = 1; string sku = 2; string name = 3; int32 quantity = 4; int64 price_vnd = 5; }
 message DeductionResult { bool accepted = 1; string reason = 2; repeated OrderLine lines = 3; }
 
 message MovementQuery { string product_id = 1; int32 page = 2; int32 page_size = 3; }
-message StockMovement { string id = 1; int32 delta = 2; string order_id = 3; string reason = 4; int64 created_at = 5; }
+message StockMovement { string id = 1; int32 delta = 2; string order_id = 3; string reason = 4; int64 created_at = 5; Actor actor = 6; }
 message MovementPage { repeated StockMovement items = 1; int64 total = 2; int32 page = 3; int32 page_size = 4; }
 
-message ProductUpdate { string product_id = 1; string name = 2; int64 price_vnd = 3; bool is_active = 4; int64 expected_version = 5; }
+message ProductUpdate { string product_id = 1; string name = 2; int64 price_vnd = 3; bool is_active = 4; int64 expected_version = 5; Actor actor = 6; }
+
+message Actor { string id = 1; string name = 2; }
+message ProductEvent { string id = 1; string action = 2; Actor actor = 3; string reason = 4; int64 created_at = 5; string before_json = 6; string after_json = 7; }
+message ProductEventPage { repeated ProductEvent items = 1; int64 total = 2; int32 page = 3; int32 page_size = 4; }
+message InventorySummary { int64 products = 1; int64 active_products = 2; int64 stock_units = 3; int64 low_stock = 4; int64 out_of_stock = 5; repeated Product attention = 6; int64 generated_at = 7; }

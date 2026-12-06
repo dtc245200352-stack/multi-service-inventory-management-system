@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Real REST -> gRPC -> independent SQLite integration tests. No external Python packages."""
-import concurrent.futures, json, os, socket, sqlite3, subprocess, tempfile, time, uuid, copy
+import concurrent.futures, json, os, socket, sqlite3, subprocess, tempfile, time, uuid, copy, shutil
 from pathlib import Path
 from urllib.request import Request, urlopen, build_opener, HTTPCookieProcessor
 from http.cookiejar import CookieJar
@@ -19,14 +19,15 @@ def check(condition,message):
     checks+=1;print(f'PASS {checks:02d}: {message}',flush=True)
 
 with tempfile.TemporaryDirectory(prefix='stockflow-test-') as temp:
-    data=Path(temp);processes={};logs={}
+    data=Path(temp);service_data=data;processes={};logs={}
+    (data/'demo-accounts.json').write_text(json.dumps({**{role:'Test-Only-'+role+'-Password!2026' for role in ('Admin','Warehouse','Sales')},'InternalServiceKey':'test-service-key-only-in-temporary-tests-2026'}))
     port,grpc,health=free_port(),free_port(),free_port()
     base=f'http://localhost:{port}'
     clients={'anon':{'opener':build_opener(HTTPCookieProcessor(CookieJar())), 'csrf':''}}
     default_client='anon'
     def start(name):
         folder=ROOT/'src'/name
-        env={**os.environ,'DataDirectory':str(data/name),'Logging__LogLevel__Default':'Warning','Logging__LogLevel__Microsoft.AspNetCore':'Warning','InternalServiceKey':'test-service-key-only-in-temporary-tests-2026',**{f'Auth__{role}Password':'Test-Only-'+role+'-Password!2026' for role in ('Admin','Warehouse','Sales')}}
+        env={**os.environ,'DataDirectory':str(service_data/('orders' if name=='Orders.Service' else 'inventory')),'Logging__LogLevel__Default':'Warning','Logging__LogLevel__Microsoft.AspNetCore':'Warning','InternalServiceKey':'test-service-key-only-in-temporary-tests-2026',**{f'Auth__{role}Password':'Test-Only-'+role+'-Password!2026' for role in ('Admin','Warehouse','Sales')}}
         if name=='Inventory.Service':env.update(GrpcPort=str(grpc),HealthPort=str(health),SeedDemo='true')
         else:env.update(Port=str(port),InventoryUrl=f'http://localhost:{grpc}')
         log=open(data/(name+'.log'),'a');logs[name]=log
@@ -123,7 +124,7 @@ with tempfile.TemporaryDirectory(prefix='stockflow-test-') as temp:
         check(len(ids)==1 and stock(same['id'])==8,'6 concurrent retries of the same request create one order and one deduction')
         # Simulate crash boundary: inventory committed, order status write not persisted.
         stop('Orders.Service')
-        orders_db=data/'Orders.Service/orders.db';inventory_db=data/'Inventory.Service/inventory.db'
+        orders_db=data/'orders/orders.db';inventory_db=data/'inventory/inventory.db'
         with sqlite3.connect(orders_db) as db:
             db.execute("UPDATE Orders SET Status='Pending',NextAttemptAt=0,ResultJson='[]' WHERE Id=?",(accepted['id'],))
         start('Orders.Service');wait_ready();recovered=terminal(accepted['id'])
@@ -230,6 +231,70 @@ with tempfile.TemporaryDirectory(prefix='stockflow-test-') as temp:
         start('Inventory.Service');wait_ready()
         migrated=products()
         check(len(migrated)==expected[0] and sum(x['stock'] for x in migrated)==expected[1] and all(x['isActive'] for x in migrated),'Legacy inventory schema upgrades without losing products or stock')
+        # Week two: auditable identities, summaries, graceful outage and full restore.
+        warehouse=login('Warehouse')
+        trace=create_product('WEEK-TWO',7)
+        trace_path='/products/'+trace['id']
+        before=request(trace_path+'/events')[1]
+        check(before['total']==1 and before['items'][0]['actorName']=='admin' and before['items'][0]['after']['stock']==7 and before['items'][0]['before'] is None,'Product creation audit stores server actor and initial snapshot')
+        forged={'delta':2,'version':trace['version'],'reason':'Forged actor','actorName':'admin'}
+        check(request(trace_path+'/stock','PATCH',forged,client='warehouse')[0]==400 and stock(trace['id'])==7,'Client cannot forge actor fields in stock adjustment')
+        adjust={'delta':2,'version':trace['version'],'reason':'Nhập kiểm thử tuần hai'}
+        status,adjusted=request(trace_path+'/stock','PATCH',adjust,client='warehouse')
+        moves=request(trace_path+'/movements')[1]['items']
+        check(status==200 and any(m['actorId']==warehouse['id'] and m['actorName']=='warehouse' and m['delta']==2 for m in moves),'Stock movement carries authenticated warehouse identity through gRPC')
+        check(request(trace_path+'/stock','PATCH',adjust,client='warehouse')[0]==409 and stock(trace['id'])==9 and request(trace_path+'/events')[1]['total']==2,'Retry of uncertain adjustment with original version cannot double-add stock or audit rows')
+        status,edited=request(trace_path,'PATCH',{'name':'Tên mới tuần hai','priceVnd':25000,'isActive':False,'version':adjusted['version']})
+        events=request(trace_path+'/events')[1]
+        change=next(e for e in events['items'] if e['action']=='Updated')
+        check(status==200 and change['before']['priceVnd']==10000 and change['after']['priceVnd']==25000 and not change['after']['isActive'] and change['actorId']==admin['id'],'Catalog audit records exact before/after values and authenticated admin')
+        e1=request(trace_path+'/events?pageSize=1&page=1')[1];e2=request(trace_path+'/events?pageSize=1&page=2')[1]
+        check(events['total']==3 and e1['items'][0]['id']!=e2['items'][0]['id'] and request(trace_path+'/events?page=0')[0]==400 and request('/products/'+str(uuid.uuid4())+'/events')[0]==404,'Audit pagination has distinct pages and validates product/page')
+        check(request('/dashboard',client='anon')[0]==401 and request(trace_path+'/events',client='anon')[0]==401 and request('/orders/'+old_order['id']+'/events',client='anon')[0]==401,'Statistics and both audit endpoints require login')
+        summary=request('/dashboard')[1];catalog=products();inv=summary['inventory']
+        check(summary['inventoryAvailable'] and inv['products']==len(catalog) and inv['stockUnits']==sum(x['stock'] for x in catalog) and inv['activeProducts']==sum(x['isActive'] for x in catalog),'Inventory summary matches database-backed catalog totals including inactive stock')
+        check(inv['lowStock']==sum(x['isActive'] and 1<=x['stock']<=10 for x in catalog) and inv['outOfStock']==sum(x['isActive'] and x['stock']==0 for x in catalog) and all(x['isActive'] and x['stock']<=10 for x in inv['attention']),'Low-stock summary excludes inactive products and shows only eligible attention items')
+        with sqlite3.connect(orders_db) as db:
+            states=dict(db.execute('SELECT Status,COUNT(*) FROM Orders GROUP BY Status'))
+        check(summary['orders']['total']==sum(states.values()) and all(summary['orders'][k.lower()]==states.get(k,0) for k in ('Pending','Accepted','Rejected')),'Order summary counts all orders and states beyond list pagination')
+        check(request('/dashboard',client='sales')[0]==200 and request('/dashboard',client='warehouse')[0]==200,'All staff roles can read operational summaries')
+        offline2=create_product('WEEK-TWO-OFFLINE',4)
+        stop('Inventory.Service')
+        recovery_key=str(uuid.uuid4());status,pending2=order([(offline2['id'],2)],recovery_key,client='sales')
+        degraded=request('/dashboard')[1]
+        check(status==202 and pending2['createdByName']=='sales' and pending2['nextAttemptAt']>0 and request('/orders/'+pending2['id'])[0]==200 and not degraded['inventoryAvailable'] and degraded['inventory'] is None and degraded['orders']['pending']>=1,'During inventory outage orders remain readable and summaries explicitly report unavailable stock')
+        # Snapshot while Pending, before inventory recovers. Both DBs must be restored together.
+        bundle=data/'bundle'
+        operation=subprocess.run(['python3',str(ROOT/'scripts/backup.py'),'create','--data-dir',str(data),'--output',str(data.parent/(data.name+'-bundle'))],capture_output=True,text=True,timeout=25)
+        external_bundle=data.parent/(data.name+'-bundle')
+        assert operation.returncode==0,operation.stdout+operation.stderr
+        shutil.move(external_bundle,bundle)
+        check((bundle/'manifest.json').exists() and len(json.loads((bundle/'manifest.json').read_text())['files'])==3,'Backup creates coordinated two-DB snapshot and private credentials manifest')
+        start('Inventory.Service');wait_ready();done=terminal(pending2['id'])
+        moves=request('/products/'+offline2['id']+'/movements')[1]['items']
+        check(done['status']=='Accepted' and done['createdByName']=='sales' and stock(offline2['id'])==2 and any(m['orderId']==done['id'] and m['actorName']=='sales' for m in moves),'Recovery retains original sales actor in stock deduction, not the background worker')
+        timeline=request('/orders/'+done['id']+'/events')[1]
+        check([e['status'] for e in timeline]==['Pending','Accepted'] and timeline[0]['actorName']=='sales','Order timeline has one create and one terminal transition despite recovery')
+        order([(offline2['id'],2)],recovery_key,client='sales')
+        check(len(request('/orders/'+done['id']+'/events')[1])==2,'Replaying a completed order does not duplicate its timeline')
+        restored=data/'restored'
+        operation=subprocess.run(['python3',str(ROOT/'scripts/backup.py'),'restore','--backup',str(bundle),'--destination',str(restored)],capture_output=True,text=True,timeout=25)
+        assert operation.returncode==0,operation.stdout+operation.stderr
+        with sqlite3.connect(restored/'orders/orders.db') as db:
+            pending_status=db.execute('SELECT Status FROM Orders WHERE Id=?',(pending2['id'],)).fetchone()[0]
+            sessions=db.execute('SELECT COUNT(*) FROM StaffSessions').fetchone()[0]
+        check(pending_status=='Pending' and sessions==0 and (restored/'demo-accounts.json').exists(),'Restore preserves snapshot point and credentials while invalidating all previous sessions')
+        check(subprocess.run(['python3',str(ROOT/'scripts/backup.py'),'restore','--backup',str(bundle),'--destination',str(restored)],capture_output=True,timeout=15).returncode!=0,'Restore refuses existing destination instead of overwriting data')
+        corrupt=data/'corrupt';shutil.copytree(bundle,corrupt)
+        with open(corrupt/'inventory/inventory.db','ab') as stream:stream.write(b'corrupted')
+        check(subprocess.run(['python3',str(ROOT/'scripts/backup.py'),'restore','--backup',str(corrupt),'--destination',str(data/'bad-restore')],capture_output=True,timeout=15).returncode!=0 and not (data/'bad-restore').exists(),'Checksum failure rejects damaged backup before creating restored data')
+        stop('Orders.Service');stop('Inventory.Service');service_data=restored
+        start('Inventory.Service');start('Orders.Service');wait_ready()
+        check(request('/auth/me')[0]==401,'Old browser session is unusable after restore')
+        login('Admin');login('Sales');restored_order=terminal(pending2['id'])
+        check(restored_order['status']=='Accepted' and stock(offline2['id'])==2 and request(trace_path+'/events')[1]['total']==3,'Restored services complete saved Pending once and retain audit history')
+        _,restored_retry=order([(offline2['id'],2)],recovery_key,client='sales')
+        check(restored_retry['id']==pending2['id'] and stock(offline2['id'])==2,'Idempotency continues working after full two-service restore')
         print(f'\nALL {checks} INTEGRATION CHECKS PASSED',flush=True)
     except Exception:
         for path in data.glob('*.log'):

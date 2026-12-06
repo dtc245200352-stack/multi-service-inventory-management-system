@@ -1,10 +1,10 @@
 # Stockflow — Đề tài 13: Quản lý tồn kho đa dịch vụ
 
-Dự án độc lập cho đề tài **Order Service gọi Inventory Service qua gRPC**, mỗi service sở hữu database riêng. Bản tuần 1 có giao diện tiếng Việt, đăng nhập và phân quyền nhân viên; quản lý sản phẩm, điều chỉnh tồn và đặt/tra cứu đơn hàng.
+Dự án độc lập cho đề tài **Order Service gọi Inventory Service qua gRPC**, mỗi service sở hữu database riêng. Bản tuần 2 có giao diện tiếng Việt, đăng nhập và phân quyền nhân viên; quản lý sản phẩm, điều chỉnh tồn và đặt/tra cứu đơn hàng.
 
 ## Chạy trên máy
 
-Yêu cầu: .NET SDK 10 và Python 3. Không cần Docker hay thư viện Python bên ngoài.
+Yêu cầu: .NET SDK 10 và Python 3.9 trở lên. Không cần Docker hay thư viện Python bên ngoài.
 
 ```sh
 dotnet restore Stockflow.slnx --disable-parallel --disable-build-servers -m:1
@@ -30,10 +30,13 @@ Lần chạy đầu, script tạo mật khẩu ngẫu nhiên trong `data/demo-ac
 | Inventory gRPC (HTTP/2) | http://localhost:5182 | `data/inventory/inventory.db` |
 | Inventory health | http://localhost:5181/health | Không cung cấp nghiệp vụ REST |
 
-Nếu NuGet treo do đường truyền IPv6/HTTP2, thử thêm biến môi trường `DOTNET_SYSTEM_NET_DISABLEIPV6=1 DOTNET_SYSTEM_NET_HTTP_SOCKETSHTTPHANDLER_HTTP2SUPPORT=false` trước lệnh restore trên macOS/Linux. Không tắt kiểm tra chứng chỉ TLS.
+Nếu NuGet treo do đường truyền IPv6/HTTP2, thử thêm biến môi trường `DOTNET_SYSTEM_NET_DISABLEIPV6=1 DOTNET_SYSTEM_NET_HTTP_SOCKETSHTTPHANDLER_HTTP2SUPPORT=false` trước lệnh restore trên macOS/Linux. Chỉ áp dụng hai biến này cho lệnh restore, không export sang lúc chạy ứng dụng vì gRPC cần HTTP/2. Không tắt kiểm tra chứng chỉ TLS.
 
 ## Phạm vi đã triển khai
 
+- Thống kê toàn bộ đơn theo trạng thái, tổng tồn, hàng sắp hết/hết; lấy từ backend, hiển thị thời điểm cập nhật và trạng thái kết nối.
+- Nhật ký tạo/sửa sản phẩm gồm tài khoản và giá trị trước/sau; lịch sử kho ghi người thực hiện; đơn lưu người tạo và lịch sử trạng thái.
+- Công cụ sao lưu đồng bộ hai database, kiểm tra checksum và khôi phục sang thư mục mới; có hướng dẫn demo độc lập.
 - Danh sách sản phẩm, tìm kiếm và phân trang trên giao diện; tạo/sửa tên và giá, ngừng bán/mở bán lại; điều chỉnh tồn có kiểm tra phiên bản.
 - Đăng nhập/đăng xuất, ba vai trò nhân viên; phiên 8 giờ, khóa tạm 5 phút sau 5 lần đăng nhập sai, CSRF cho thao tác ghi.
 - Giỏ nháp riêng theo tài khoản, giữ sau khi tải lại trang; xem lại đơn trước khi xác nhận. Giữ khóa chống trùng để thử lại yêu cầu chưa rõ kết quả.
@@ -52,10 +55,11 @@ Build trước, sau đó chạy:
 
 ```sh
 python3 scripts/test_integration.py
+python3 scripts/test_bootstrap.py
 node scripts/test_draft.mjs
 ```
 
-Script khởi động hai tiến trình .NET thật trên cổng tạm, dùng gRPC thật và hai database tạm. Bộ kiểm tra hiện định nghĩa 59 ca về nghiệp vụ, cạnh tranh tồn, retry, dữ liệu sau restart, tìm kiếm/lịch sử, đăng nhập/phân quyền, sản phẩm ngừng bán, khóa gRPC và nâng cấp schema. **59/59 ca đã chạy đạt**; chi tiết kết quả được ghi trong [verification.md](docs/verification.md). Kiểm tra giỏ nháp cần Node.js và không cài thêm thư viện. Dữ liệu demo của bạn không bị thay đổi.
+Script khởi động hai tiến trình .NET thật trên cổng tạm, dùng gRPC thật và hai database tạm. Bộ kiểm tra hiện định nghĩa 81 ca về nghiệp vụ, cạnh tranh tồn, retry, dữ liệu sau restart, tìm kiếm/lịch sử, đăng nhập/phân quyền, sản phẩm ngừng bán, khóa gRPC, nâng cấp schema, danh tính người thao tác, thống kê và sao lưu/khôi phục cả hai dịch vụ. **81/81 ca đã chạy đạt**; chi tiết kết quả được ghi trong [verification.md](docs/verification.md). Kiểm tra giỏ nháp cần Node.js và không cài thêm thư viện. `test_bootstrap.py` chạy runner trên dữ liệu mới, đăng nhập cả ba vai trò, rồi kiểm tra khởi động lại không tạo trùng dữ liệu. Các kiểm thử dùng thư mục và cổng tạm; dữ liệu demo của bạn không bị thay đổi.
 
 ## API
 
@@ -66,11 +70,14 @@ Script khởi động hai tiến trình .NET thật trên cổng tạm, dùng gR
 | GET | `/auth/me` | Tài khoản và vai trò hiện tại |
 | POST | `/auth/logout` | Thu hồi phiên đăng nhập |
 | POST | `/orders` | Admin/Sales tạo đơn; bắt buộc Idempotency-Key |
-| GET | `/orders/{id}` | Chi tiết và trạng thái đơn |
+| GET | `/orders/{id}` | Chi tiết, người tạo, trạng thái, số lần xử lý và lần thử kế tiếp |
+| GET | `/orders/{id}/events` | Lịch sử tạo và hoàn tất đơn |
+| GET | `/dashboard` | Thống kê đơn và kho; vẫn trả số liệu đơn khi Inventory gián đoạn |
 | GET | `/products` | Sản phẩm và tồn hiện tại, lấy qua gRPC |
 | GET | `/orders` | 100 đơn gần nhất (giữ tương thích) |
 | GET | `/orders/search` | q, status, page, pageSize; trả items, total, totalAll, page, pageSize |
-| GET | `/products/{id}/movements` | Lịch sử nhập/trừ qua gRPC; page và pageSize |
+| GET | `/products/{id}/movements` | Lịch sử nhập/trừ có tài khoản; page và pageSize |
+| GET | `/products/{id}/events` | Nhật ký tạo/sửa/điều chỉnh gồm trước/sau và tài khoản; page và pageSize |
 | POST | `/products` | Admin tạo sản phẩm qua Inventory gRPC |
 | PATCH | `/products/{id}` | Admin sửa name, priceVnd, isActive; kèm version |
 | PATCH | `/products/{id}/stock` | Admin/Warehouse điều chỉnh tồn; body gồm delta, version, reason |
@@ -97,9 +104,38 @@ Tra cứu nâng cao: `/orders/search?q=An&status=Accepted&page=1&pageSize=10`. T
 
 Hợp đồng đầy đủ: [inventory.proto](src/Inventory.Contracts/Protos/inventory.proto).
 
+## Demo riêng và sao lưu/khôi phục
+
+Để chuẩn bị bộ dữ liệu demo mới mà không xóa dữ liệu đang dùng, dừng runner cũ bằng Ctrl+C rồi chạy:
+
+```sh
+python3 scripts/run.py --data-dir data/demo-moi
+```
+
+Runner tự tạo 6 sản phẩm, 3 tài khoản và mật khẩu mới trong thư mục vừa chọn. Thêm `--no-seed` nếu muốn danh mục trống. Nếu chạy song song với bản mặc định, chọn ba cổng khác nhau bằng `--port 5280 --grpc-port 5282 --health-port 5281`. Không xóa file mật khẩu của một database đang có; runner sẽ từ chối tạo mật khẩu thay thế không khớp tài khoản.
+
+Từ thư mục gốc dự án, sao lưu dữ liệu mặc định:
+
+```sh
+python3 scripts/backup.py create --data-dir data --output backups/ban-demo-01
+```
+
+Công cụ lấy khóa ghi của cả Order DB và Inventory DB rồi sao chụp bằng SQLite Backup API. Nên dừng runner trong buổi demo trước khi sao lưu để tránh gián đoạn thao tác ghi; công cụ vẫn kiểm tra và khóa dữ liệu nếu service còn chạy. Output phải là thư mục mới nằm ngoài thư mục dữ liệu nguồn. Đừng tự copy riêng một file DB khi dịch vụ đang chạy.
+
+Khôi phục vào **thư mục chưa tồn tại**, giữ nguyên dữ liệu gốc:
+
+```sh
+python3 scripts/backup.py restore --backup backups/ban-demo-01 --destination data/khoi-phuc-01
+python3 scripts/run.py --data-dir data/khoi-phuc-01 --port 5280 --grpc-port 5282 --health-port 5281 --no-seed
+```
+
+Mở http://localhost:5280 và đăng nhập bằng thông tin trong `data/khoi-phuc-01/demo-accounts.json`. Phiên đăng nhập cũ bị thu hồi; khóa cookie được tạo mới. Đơn Pending trong bản sao lưu tiếp tục phục hồi bằng cùng OrderId, không tạo lại đơn bằng tay.
+
+Gói sao lưu chứa hai DB và file thông tin tài khoản, kèm SHA-256 để phát hiện hỏng file. SHA-256 không chứng minh nguồn gốc; chỉ khôi phục gói do bạn quản lý. Gói không mã hóa, cần lưu riêng tư; `backups/` và `data/` được Git bỏ qua. Không đưa gói này lên repository công khai.
+
 ## Tài liệu và tiến độ
 
-- [Kế hoạch 4 tuần và đối chiếu đề bài](docs/plan.md) — tuần 1 từ 03–09/12, hạn nộp dự kiến khoảng 31/12.
+- [Kế hoạch 4 tuần và đối chiếu đề bài](docs/plan.md) — tuần 1–2 đã hoàn thiện sớm ngày 06/12, hạn nộp dự kiến khoảng 31/12.
 - [Kiến trúc và tính nhất quán dữ liệu](docs/architecture.md).
 - [Kịch bản demo](docs/demo.md).
 - [Kết quả kiểm chứng](docs/verification.md).

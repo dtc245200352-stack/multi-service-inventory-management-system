@@ -5,7 +5,7 @@ namespace Stockflow.Orders;
 public sealed record OrderItem(string ProductId, int Quantity);
 public sealed record CreateOrder(string? CustomerName, List<OrderItem>? Items);
 public sealed record OrderLineView(string ProductId, string Sku, string Name, int Quantity, long PriceVnd);
-public sealed record OrderView(string Id, string CustomerName, string Status, string Reason, List<OrderItem> RequestedItems, List<OrderLineView> Lines, int Attempts, long CreatedAt, long UpdatedAt)
+public sealed record OrderView(string Id, string CustomerName, string Status, string Reason, List<OrderItem> RequestedItems, List<OrderLineView> Lines, int Attempts, long CreatedAt, long UpdatedAt, string CreatedById, string CreatedByName, long NextAttemptAt)
 {
     public long TotalVnd => Status == "Accepted" ? Lines.Sum(i => i.PriceVnd * i.Quantity) : 0;
 }
@@ -25,20 +25,27 @@ public sealed class OrderStore
           ItemsJson TEXT NOT NULL, ResultJson TEXT NOT NULL DEFAULT '[]', Attempts INTEGER NOT NULL DEFAULT 0,
           NextAttemptAt INTEGER NOT NULL DEFAULT 0, CreatedAt INTEGER NOT NULL, UpdatedAt INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS IX_Pending ON Orders(Status,NextAttemptAt);
-        PRAGMA user_version=1;
+        CREATE TABLE IF NOT EXISTS OrderEvents(Id TEXT PRIMARY KEY,OrderId TEXT NOT NULL,Status TEXT NOT NULL,ActorName TEXT NOT NULL,Reason TEXT NOT NULL,CreatedAt INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS IX_OrderEvents ON OrderEvents(OrderId,CreatedAt);
         """); command.ExecuteNonQuery();
+        using var tx = db.BeginTransaction(deferred: false);
+        using var columns = Command(db, "PRAGMA table_info(Orders)"); columns.Transaction = tx;
+        var names = new HashSet<string>(); using (var rows = columns.ExecuteReader()) while (rows.Read()) names.Add(rows.GetString(1));
+        foreach (var column in new[] { "CreatedById", "CreatedByName" }) if (!names.Contains(column))
+        { using var alter = Command(db, $"ALTER TABLE Orders ADD COLUMN {column} TEXT NOT NULL DEFAULT ''"); alter.Transaction = tx; alter.ExecuteNonQuery(); }
+        using var version = Command(db, "PRAGMA user_version=2"); version.Transaction = tx; version.ExecuteNonQuery(); tx.Commit();
     }
     private SqliteConnection Open() { var db = new SqliteConnection(connectionString); db.Open(); db.CreateFunction("contains_text", (string text, string query) => text.Contains(query, StringComparison.OrdinalIgnoreCase)); return db; }
     private static SqliteCommand Command(SqliteConnection db, string sql, params (string, object)[] args) { var command = db.CreateCommand(); command.CommandText = sql; foreach (var (k, v) in args) command.Parameters.AddWithValue(k, v); return command; }
-    private const string Columns = "Id,CustomerName,Status,Reason,ItemsJson,ResultJson,Attempts,CreatedAt,UpdatedAt";
-    private static OrderView Read(SqliteDataReader r) => new(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), JsonSerializer.Deserialize<List<OrderItem>>(r.GetString(4))!, JsonSerializer.Deserialize<List<OrderLineView>>(r.GetString(5))!, r.GetInt32(6), r.GetInt64(7), r.GetInt64(8));
-    public (string Id, bool Created, bool Conflict) Create(string key, string hash, string customer, List<OrderItem> items)
+    private const string Columns = "Id,CustomerName,Status,Reason,ItemsJson,ResultJson,Attempts,CreatedAt,UpdatedAt,CreatedById,CreatedByName,NextAttemptAt";
+    private static OrderView Read(SqliteDataReader r) => new(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), JsonSerializer.Deserialize<List<OrderItem>>(r.GetString(4))!, JsonSerializer.Deserialize<List<OrderLineView>>(r.GetString(5))!, r.GetInt32(6), r.GetInt64(7), r.GetInt64(8), r.GetString(9), r.GetString(10), r.GetInt64(11));
+    public (string Id, bool Created, bool Conflict) Create(string key, string hash, string customer, List<OrderItem> items, string actorId, string actorName)
     {
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
         using (var prior = Command(db, "SELECT Id,RequestHash FROM Orders WHERE IdempotencyKey=$key", ("$key", key))) { prior.Transaction = tx; using var reader = prior.ExecuteReader(); if (reader.Read()) return (reader.GetString(0), false, reader.GetString(1) != hash); }
         var id = Guid.NewGuid().ToString(); var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        using var insert = Command(db, "INSERT INTO Orders(Id,IdempotencyKey,RequestHash,CustomerName,Status,Reason,ItemsJson,CreatedAt,UpdatedAt) VALUES($id,$key,$hash,$customer,'Pending','Đang xác nhận tồn kho.',$items,$now,$now)", ("$id", id), ("$key", key), ("$hash", hash), ("$customer", customer), ("$items", JsonSerializer.Serialize(items)), ("$now", now));
-        insert.Transaction = tx; insert.ExecuteNonQuery(); tx.Commit(); return (id, true, false);
+        using var insert = Command(db, "INSERT INTO Orders(Id,IdempotencyKey,RequestHash,CustomerName,Status,Reason,ItemsJson,CreatedAt,UpdatedAt,CreatedById,CreatedByName) VALUES($id,$key,$hash,$customer,'Pending','Đang xác nhận tồn kho.',$items,$now,$now,$actor,$actorName)", ("$id", id), ("$key", key), ("$hash", hash), ("$customer", customer), ("$items", JsonSerializer.Serialize(items)), ("$now", now), ("$actor", actorId), ("$actorName", actorName));
+        insert.Transaction = tx; insert.ExecuteNonQuery(); Event(db, tx, id, "Pending", actorName, "Tạo đơn hàng", now); tx.Commit(); return (id, true, false);
     }
     public OrderView? Get(string id) { using var db = Open(); using var command = Command(db, $"SELECT {Columns} FROM Orders WHERE Id=$id", ("$id", id)); using var r = command.ExecuteReader(); return r.Read() ? Read(r) : null; }
     public List<OrderView> List() { using var db = Open(); using var command = Command(db, $"SELECT {Columns} FROM Orders ORDER BY CreatedAt DESC,Id DESC LIMIT 100"); using var r = command.ExecuteReader(); var rows = new List<OrderView>(); while (r.Read()) rows.Add(Read(r)); return rows; }
@@ -63,7 +70,25 @@ public sealed class OrderStore
     public List<string> Pending() { using var db = Open(); using var command = Command(db, "SELECT Id FROM Orders WHERE Status='Pending' AND NextAttemptAt <= $now ORDER BY NextAttemptAt,CreatedAt LIMIT 10", ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())); using var r = command.ExecuteReader(); var ids = new List<string>(); while (r.Read()) ids.Add(r.GetString(0)); return ids; }
     public void Complete(string id, bool accepted, string reason, List<OrderLineView> lines)
     {
-        using var db = Open(); using var command = Command(db, "UPDATE Orders SET Status=$status,Reason=$reason,ResultJson=$result,Attempts=Attempts+1,UpdatedAt=$now WHERE Id=$id AND Status='Pending'", ("$id", id), ("$status", accepted ? "Accepted" : "Rejected"), ("$reason", reason), ("$result", JsonSerializer.Serialize(lines)), ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())); command.ExecuteNonQuery();
+        using var db = Open(); using var tx = db.BeginTransaction(deferred: false); using var command = Command(db, "UPDATE Orders SET Status=$status,Reason=$reason,ResultJson=$result,Attempts=Attempts+1,UpdatedAt=$now WHERE Id=$id AND Status='Pending'", ("$id", id), ("$status", accepted ? "Accepted" : "Rejected"), ("$reason", reason), ("$result", JsonSerializer.Serialize(lines)), ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())); command.Transaction = tx;
+        if (command.ExecuteNonQuery() == 1) Event(db, tx, id, accepted ? "Accepted" : "Rejected", "Hệ thống", reason, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()); tx.Commit();
+    }
+    private static void Event(SqliteConnection db, SqliteTransaction tx, string orderId, string status, string actor, string reason, long now)
+    {
+        using var command = Command(db, "INSERT INTO OrderEvents VALUES($id,$order,$status,$actor,$reason,$now)", ("$id", Guid.NewGuid().ToString()), ("$order", orderId), ("$status", status), ("$actor", actor), ("$reason", reason), ("$now", now));
+        command.Transaction = tx; command.ExecuteNonQuery();
+    }
+    public List<object> Events(string id)
+    {
+        using var db = Open(); using var command = Command(db, "SELECT Status,ActorName,Reason,CreatedAt FROM OrderEvents WHERE OrderId=$id ORDER BY CreatedAt,CASE Status WHEN 'Pending' THEN 0 ELSE 1 END,Id", ("$id", id));
+        using var rows = command.ExecuteReader(); var result = new List<object>();
+        while (rows.Read()) result.Add(new { Status = rows.GetString(0), ActorName = rows.GetString(1), Reason = rows.GetString(2), CreatedAt = rows.GetInt64(3) }); return result;
+    }
+    public object Summary()
+    {
+        using var db = Open(); using var command = Command(db, "SELECT COUNT(*),COALESCE(SUM(Status='Pending'),0),COALESCE(SUM(Status='Accepted'),0),COALESCE(SUM(Status='Rejected'),0),MIN(CASE WHEN Status='Pending' THEN CreatedAt END) FROM Orders");
+        using var row = command.ExecuteReader(); row.Read();
+        return new { Total = row.GetInt64(0), Pending = row.GetInt64(1), Accepted = row.GetInt64(2), Rejected = row.GetInt64(3), OldestPendingAt = row.IsDBNull(4) ? (long?)null : row.GetInt64(4), GeneratedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
     }
     public void Retry(string id, int attempts)
     {

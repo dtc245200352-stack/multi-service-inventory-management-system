@@ -1,4 +1,39 @@
-# Kết quả kiểm chứng — cập nhật 03/12/2026
+# Kết quả kiểm chứng — cập nhật 06/12/2026
+
+## Tuần 2 — hiện thực 05/12, chốt kiểm chứng 06/12/2026
+
+### Build và kiểm thử tích hợp
+
+- Build toàn solution đạt, **0 warning, 0 error**.
+- `python3 scripts/test_integration.py`: **81/81 ca đạt**. Gồm 59 ca tuần 1 và 22 ca mới về audit, thống kê, gián đoạn Inventory và phục hồi hai database.
+- Actor lấy từ phiên đăng nhập: không cho client gửi actor giả; Warehouse nhập hàng hiện đúng ID/tên; đơn do Sales tạo vẫn ghi Sales khi worker tự xử lý sau mất kết nối.
+- Nhật ký sản phẩm có snapshot trước/sau. Request sai version không thay đổi tồn, không tạo thêm bản ghi thành công. Kiểm tra phân trang, mã sản phẩm không tồn tại và quyền đọc.
+- Thống kê đối chiếu danh mục và số lượng đơn thực tế trong database, gồm hơn 100 đơn. Kho ngừng bán vẫn nằm trong tổng tồn nhưng không làm tăng cảnh báo sắp hết/hết hàng.
+- Khi Inventory dừng: GET /dashboard vẫn trả thống kê đơn, inventoryAvailable=false và inventory=null; tra cứu đơn vẫn hoạt động; tạo đơn trả Pending. Sau khi phục hồi, chỉ có một lần trừ hàng và đúng hai mốc trong lịch sử xử lý của đơn.
+- Bản sao lưu tạo khi còn Pending giữ cả hai DB cùng mốc. Khôi phục vào thư mục mới giữ actor/lịch sử/key chống trùng; Pending tự hoàn tất, gửi lại cùng key không trừ thêm. Phiên đăng nhập cũ bị thu hồi. Từ chối thư mục đích đã tồn tại và gói bị sửa checksum trước khi tạo dữ liệu phục hồi.
+- `node scripts/test_draft.mjs` đạt; cú pháp JS/Python và `git diff --check` đạt.
+
+### Kiểm tra runner và cài mới
+
+- `python3 scripts/test_bootstrap.py` trên dự án: đạt. Runner tạo file mật khẩu riêng tư, ba tài khoản đăng nhập được, 6 sản phẩm mẫu và hai DB riêng; restart giữ mật khẩu và không nhân đôi dữ liệu.
+- Đã xuất snapshot source Git sang thư mục tạm mới, không chứa data/, bin/ hoặc obj/. Restore và build tại đó đạt, không lỗi/cảnh báo. Runner của bản xuất sạch đăng nhập được cả ba vai trò, có đúng 6 sản phẩm và không nhân đôi khi restart; kiểm tra giỏ nháp cũng đạt.
+- Lần kiểm tra runner đầu của bản sạch bị ảnh hưởng do script kiểm tra truyền cờ tắt HTTP/2 của NuGet sang runtime. Đã chạy lại với cấu hình runtime đúng và đạt; README làm rõ cờ này chỉ dành cho restore. Không thay đổi code nghiệp vụ để vượt kiểm tra.
+- Môi trường: macOS ARM64, .NET SDK 10, Python 3, Node.js. NuGet dùng cache gói đã tải trên máy; đây là kiểm tra source/build/dữ liệu sạch trên cùng máy, không phải chứng nhận chạy trên Windows/Linux hay tải dependencies trên máy hoàn toàn mới.
+
+### Kiểm tra giao diện thực tế ngày 05/12
+
+- Trang Thống kê hiển thị số liệu từ backend, thời điểm cập nhật riêng cho đơn và kho; danh sách cần bổ sung đúng sản phẩm đang bán.
+- Tạo DEMO-W2: tồn 5, giá 120.000đ. Nhập +2 với lý do “Nhập demo tuần 2”, sửa giá 125.000đ; UI hiển thị admin, tồn 5 → 7 và giá 120.000 → 125.000.
+- Tạo đơn ×1 Accepted 125.000đ: chi tiết có người tạo admin và lịch sử Pending → Accepted.
+- Tạm ngưng tiến trình Inventory demo trong 35 giây, có cơ chế tự tiếp tục: UI hiện cảnh báo, số liệu kho là dấu gạch, vẫn thấy số đơn. Tạo thêm đơn Pending; sau Inventory phục hồi, hộp chi tiết tự chuyển Accepted, tồn DEMO-W2 giảm từ 6 xuống 5. Đã xác nhận Inventory tiếp tục chạy và giao diện đồng bộ lại.
+- Sau kiểm tra này, thông báo tiếp nhận Pending được đổi thành “Đã lưu đơn… Mở chi tiết…” để tránh giữ một thông báo trạng thái cũ sau khi đơn hoàn tất. Thay đổi câu chữ đã qua kiểm tra cú pháp JS.
+- Viewport 390×844: thống kê, thẻ cảnh báo và danh sách cần bổ sung không tràn ngang (scrollWidth=clientWidth=390). Đã kiểm tra hình ảnh; chưa thử trên điện thoại thật. Không có console error/warning trong lượt kiểm tra chức năng bình thường; lúc chủ động ngắt Inventory có lỗi kết nối dự kiến.
+
+### Bảo toàn dữ liệu và phạm vi
+
+- Dữ liệu demo gốc đã sao lưu trước nâng cấp vào thư mục backups/ riêng tư; migration không xóa dữ liệu cũ. Bản ghi cũ không được gán tác nhân giả.
+- Mật khẩu, khóa nội bộ, dữ liệu và bản sao lưu không nằm trong file đưa lên GitHub.
+- Còn ngoài phạm vi tuần 2: báo cáo/slide, quản trị tài khoản/đổi mật khẩu, hủy/hoàn đơn, TLS/triển khai Internet và kiểm tra tải lớn. Nhật ký ứng dụng không chống sửa bởi người có quyền trực tiếp với file DB. Bản sao lưu chưa mã hóa.
 
 ## Bổ sung tuần 1 — 03/12/2026
 

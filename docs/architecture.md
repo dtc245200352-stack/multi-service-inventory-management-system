@@ -25,13 +25,15 @@ CheckStock chỉ là kết quả tại thời điểm kiểm tra. DeductStock ki
 Products: Id, Sku(unique), Name, PriceVnd, Stock, Version, IsActive.
 Nâng cấp schema tự thêm IsActive mặc định true cho sản phẩm cũ; không xóa hoặc tạo lại dữ liệu.
 Deductions: OrderId(primary key), RequestHash, ResultJson, CreatedAt. ResultJson chứa Accepted, Reason và snapshot các dòng hàng.
-StockMovements: Id, ProductId, Delta, OrderId?, Reason, CreatedAt.
+StockMovements: Id, ProductId, Delta, OrderId?, Reason, CreatedAt, ActorId, ActorName.
+ProductEvents: ProductId, Action, ActorId, ActorName, Reason, BeforeJson, AfterJson, CreatedAt.
 
 Một transaction ghi biên nhận, thay đổi tất cả sản phẩm và lịch sử. Dùng khóa ghi SQLite ngay từ đầu transaction; câu UPDATE có điều kiện Stock >= quantity; CHECK Stock >= 0 là lớp bảo vệ cuối.
 
 ## Order DB
 
-Orders: Id, IdempotencyKey(unique), RequestHash, CustomerName, Status, Reason, ItemsJson, ResultJson, Attempts, NextAttemptAt, CreatedAt, UpdatedAt.
+Orders: Id, IdempotencyKey(unique), RequestHash, CustomerName, Status, Reason, ItemsJson, ResultJson, Attempts, NextAttemptAt, CreatedAt, UpdatedAt, CreatedById, CreatedByName.
+OrderEvents: OrderId, Status, ActorName, Reason, CreatedAt.
 
 Đơn lưu danh sách mã/quantity yêu cầu và snapshot sản phẩm/giá từ Inventory sau khi có kết quả. Không giữ một bản tồn kho độc lập ở Order DB. Giá trong đơn lấy từ Inventory, không tin giá client gửi.
 
@@ -69,3 +71,21 @@ Cập nhật tên/giá/trạng thái bán yêu cầu đúng Version và tăng Ve
 Giỏ nháp và yêu cầu chưa rõ kết quả lưu trong localStorage theo ID tài khoản. Đây là cách tách trải nghiệm theo tài khoản trên cùng trình duyệt, không phải mã hóa dữ liệu cục bộ. Không lưu mật khẩu hoặc cookie phiên trong localStorage. Khi xác nhận đơn, client ghi key và body trước khi gọi API; thử lại dùng đúng nội dung/key đó. Giá trên hộp xác nhận là tạm tính, Inventory quyết định giá thực tế khi xử lý.
 
 Tham khảo cơ chế CSRF: [Microsoft ASP.NET Core antiforgery](https://learn.microsoft.com/aspnet/core/security/anti-request-forgery?view=aspnetcore-10.0).
+
+## Lịch sử và thống kê — tuần 2 (05/12/2026)
+
+Order API lấy ID/tên từ phiên đã xác thực và tự gắn Actor vào protobuf. REST DTO không nhận Actor từ client. Tạo sản phẩm, sửa thông tin và điều chỉnh tồn ghi ProductEvents trong cùng transaction với dữ liệu thay đổi; điều chỉnh thất bại hoặc dùng version cũ không tạo lịch sử thành công giả. StockMovements giữ actor và OrderId khi trừ theo đơn.
+
+Order DB giữ CreatedById/CreatedByName ngay khi tạo Pending. Worker đọc lại danh tính này để trừ kho; lịch sử không ghi nhầm người tạo thành worker. Tạo Pending và ghi OrderEvents cùng transaction; chuyển trạng thái cuối chỉ ghi sự kiện nếu câu UPDATE từ Pending thực sự thay đổi một dòng. Retry đơn đã hoàn tất không thêm sự kiện. Attempt đếm lần xử lý, không tạo một dòng audit cho mỗi lần lỗi mạng.
+
+Inventory schema nâng lên 3, Order schema lên 2. Các bản ghi cũ giữ actor rỗng và giao diện ghi “Không ghi nhận (dữ liệu cũ)”; không suy đoán ai đã thực hiện. Không có API sửa/xóa lịch sử. Đây là nhật ký ứng dụng, chưa phải kho audit chống sửa bởi người có quyền truy cập file DB.
+
+GET /dashboard đọc thống kê trạng thái từ Order DB và gọi gRPC GetSummary cho Inventory. Tổng lượng tồn gồm mọi sản phẩm; lowStock chỉ tính IsActive=1 và tồn 1–10, outOfStock chỉ tính IsActive=1 và tồn 0. Danh sách cần chú ý lấy tối đa 10 dòng theo Stock, Sku. Mỗi service trả thời điểm cập nhật riêng; không tuyên bố snapshot phân tán chung. Khi gRPC lỗi, endpoint trả 200 với inventoryAvailable=false, inventory=null và số liệu đơn còn dùng được; UI hiển thị dấu gạch cho số liệu kho thay vì giả định bằng 0.
+
+## Sao lưu và phục hồi
+
+Công cụ CLI vận hành ngoài hai service, không thay đổi ranh giới truy cập dữ liệu của API. Nó giữ BEGIN IMMEDIATE theo thứ tự Order rồi Inventory để ngăn commit ghi vào cả hai trong lúc chụp; dùng kết nối đọc khác và SQLite Backup API cho từng DB, không copy file WAL tùy tiện. Trạng thái Pending có biên nhận kho là trạng thái hợp lệ và sẽ hội tụ khi khôi phục. Khóa được thả khi đóng kết nối, kể cả khi có lỗi. Nên dừng runner trước khi sao lưu để không làm người dùng chờ ghi dữ liệu.
+
+Bundle có manifest, checksum và quyền thư mục riêng tư. Restore xác minh đủ file, đường dẫn, SHA-256, integrity_check và schema trước khi tạo thư mục mới; không ghi đè một thư mục có sẵn. StaffSessions được xóa trên **bản phục hồi**, không trên DB nguồn; Data Protection keys không được sao chép. Khởi động lại tạo khóa mới, giữ tài khoản/mật khẩu và phục hồi Pending.
+
+Tài liệu gốc: [SQLite Backup API](https://www.sqlite.org/backup.html) và [SQLite transaction locking](https://www.sqlite.org/lang_transaction.html). Các bảo đảm ở trên dựa trên giao thức ghi hiện tại của Stockflow, không phải cơ chế sao lưu tùy ý cho mọi hệ thống phân tán.

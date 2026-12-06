@@ -104,20 +104,20 @@ app.MapGet("/products/{id:guid}/movements", async (Guid id, int? page, int? page
 {
     var result = await inventory.ListStockMovementsAsync(new() { ProductId = id.ToString(), Page = page ?? 1, PageSize = pageSize ?? 10 },
         deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: ct);
-    return Results.Ok(new { Items = result.Items.Select(m => new { m.Id, m.Delta, m.OrderId, m.Reason, m.CreatedAt }), result.Total, result.Page, result.PageSize });
+    return Results.Ok(new { Items = result.Items.Select(m => new { m.Id, m.Delta, m.OrderId, m.Reason, m.CreatedAt, ActorId = m.Actor?.Id ?? "", ActorName = m.Actor?.Name ?? "" }), result.Total, result.Page, result.PageSize });
 });
-app.MapPost("/products", async (ProductInput input, Inventory.InventoryClient inventory, CancellationToken ct) =>
+app.MapPost("/products", async (ProductInput input, HttpContext context, Inventory.InventoryClient inventory, CancellationToken ct) =>
 {
-    var product = await inventory.CreateProductAsync(new() { Sku = input.Sku ?? "", Name = input.Name ?? "", PriceVnd = input.PriceVnd, InitialStock = input.InitialStock }, deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: ct);
+    var product = await inventory.CreateProductAsync(new() { Sku = input.Sku ?? "", Name = input.Name ?? "", PriceVnd = input.PriceVnd, InitialStock = input.InitialStock, Actor = ActorFrom(context) }, deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: ct);
     return Results.Created("/products", ProductView(product));
 }).RequireAuthorization("Catalog");
-app.MapPatch("/products/{id:guid}/stock", async (Guid id, AdjustmentInput input, Inventory.InventoryClient inventory, CancellationToken ct) =>
+app.MapPatch("/products/{id:guid}/stock", async (Guid id, AdjustmentInput input, HttpContext context, Inventory.InventoryClient inventory, CancellationToken ct) =>
 {
-    var product = await inventory.AdjustStockAsync(new() { ProductId = id.ToString(), Delta = input.Delta, ExpectedVersion = input.Version, Reason = input.Reason ?? "" }, deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: ct);
+    var product = await inventory.AdjustStockAsync(new() { ProductId = id.ToString(), Delta = input.Delta, ExpectedVersion = input.Version, Reason = input.Reason ?? "", Actor = ActorFrom(context) }, deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: ct);
     return Results.Ok(ProductView(product));
 }).RequireAuthorization("Stock");
-app.MapPatch("/products/{id:guid}", async (Guid id, EditProductInput input, Inventory.InventoryClient inventory, CancellationToken ct) => {
-    var product = await inventory.UpdateProductAsync(new() { ProductId = id.ToString(), Name = input.Name ?? "", PriceVnd = input.PriceVnd, IsActive = input.IsActive, ExpectedVersion = input.Version }, deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: ct);
+app.MapPatch("/products/{id:guid}", async (Guid id, EditProductInput input, HttpContext context, Inventory.InventoryClient inventory, CancellationToken ct) => {
+    var product = await inventory.UpdateProductAsync(new() { ProductId = id.ToString(), Name = input.Name ?? "", PriceVnd = input.PriceVnd, IsActive = input.IsActive, ExpectedVersion = input.Version, Actor = ActorFrom(context) }, deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: ct);
     return Results.Ok(ProductView(product));
 }).RequireAuthorization("Catalog");
 app.MapPost("/orders", async (CreateOrder input, HttpContext context, OrderStore store, OrderProcessor processor) =>
@@ -132,7 +132,7 @@ app.MapPost("/orders", async (CreateOrder input, HttpContext context, OrderStore
     var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { customer, items }))));
     // Scope idempotency to the authenticated staff account.
     key = ctxUserId(context) + ":" + key;
-    var result = store.Create(key, hash, customer, items);
+    var result = store.Create(key, hash, customer, items, ctxUserId(context), context.User.Identity!.Name!);
     if (result.Conflict) return Results.Problem(statusCode: 409, title: "Idempotency-Key đã được dùng cho nội dung khác.");
     await processor.Process(result.Id, context.RequestAborted);
     var order = store.Get(result.Id)!;
@@ -148,9 +148,25 @@ app.MapGet("/orders/search", (string? q, string? status, int? page, int? pageSiz
         return Results.Problem(statusCode: 400, title: "Bộ lọc không hợp lệ. Từ khóa tối đa 100 ký tự; trang 1–1000000, kích thước 1–100.");
     return Results.Ok(store.Search(query, state, number, size));
 });
+app.MapGet("/orders/{id:guid}/events", (Guid id, OrderStore store) => store.Get(id.ToString()) is null ? Results.NotFound() : Results.Ok(store.Events(id.ToString())));
+app.MapGet("/products/{id:guid}/events", async (Guid id, int? page, int? pageSize, Inventory.InventoryClient inventory, CancellationToken ct) => {
+    var result = await inventory.ListProductEventsAsync(new() { ProductId = id.ToString(), Page = page ?? 1, PageSize = pageSize ?? 10 }, deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: ct);
+    return Results.Ok(new { Items = result.Items.Select(e => new { e.Id, e.Action, ActorId = e.Actor?.Id ?? "", ActorName = e.Actor?.Name ?? "", e.Reason, e.CreatedAt,
+        Before = e.BeforeJson.Length == 0 ? null : ProductView(Google.Protobuf.JsonParser.Default.Parse<Product>(e.BeforeJson)), After = ProductView(Google.Protobuf.JsonParser.Default.Parse<Product>(e.AfterJson)) }), result.Total, result.Page, result.PageSize });
+});
+app.MapGet("/dashboard", async (OrderStore store, Inventory.InventoryClient inventory, CancellationToken ct) => {
+    var orders = store.Summary();
+    try {
+        var summary = await inventory.GetSummaryAsync(new(), deadline: DateTime.UtcNow.AddSeconds(2), cancellationToken: ct);
+        return Results.Ok(new { Orders = orders, InventoryAvailable = true, Inventory = (object)new { summary.Products, summary.ActiveProducts, summary.StockUnits, summary.LowStock, summary.OutOfStock, summary.GeneratedAt, Attention = summary.Attention.Select(ProductView) } });
+    } catch (RpcException) when (!ct.IsCancellationRequested) {
+        return Results.Ok(new { Orders = orders, InventoryAvailable = false, Inventory = (object?)null });
+    }
+});
 app.MapGet("/orders", (OrderStore store) => Results.Ok(store.List()));
 app.Run();
 static object ProductView(Product p) => new { p.Id, p.Sku, p.Name, p.PriceVnd, p.Stock, p.Version, p.IsActive };
+static Actor ActorFrom(HttpContext ctx) => new() { Id = ctxUserId(ctx), Name = ctx.User.Identity!.Name! };
 static string ctxUserId(HttpContext ctx) => ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value;
 public sealed record EditProductInput(string? Name, long PriceVnd, bool IsActive, long Version);
 public sealed record ProductInput(string? Sku, string? Name, long PriceVnd, int InitialStock);

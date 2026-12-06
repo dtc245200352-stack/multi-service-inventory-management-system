@@ -7,7 +7,7 @@ public sealed class OrderProcessor(OrderStore store, Inventory.InventoryClient i
     public async Task Process(string id, CancellationToken ct)
     {
         var order = store.Get(id); if (order is null || order.Status != "Pending") return;
-        var request = new DeductionRequest { OrderId = id }; request.Items.AddRange(order.RequestedItems.Select(i => new StockItem { ProductId = i.ProductId, Quantity = i.Quantity }));
+        var request = new DeductionRequest { OrderId = id, Actor = new() { Id = order.CreatedById, Name = order.CreatedByName } }; request.Items.AddRange(order.RequestedItems.Select(i => new StockItem { ProductId = i.ProductId, Quantity = i.Quantity }));
         try
         {
             var check = new StockRequest(); check.Items.AddRange(request.Items);
