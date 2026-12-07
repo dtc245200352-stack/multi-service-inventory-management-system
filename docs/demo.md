@@ -24,11 +24,11 @@
 
 Các ca kiểm tra trong script phải được chạy sau build; kết quả thực tế gần nhất ở [verification.md](verification.md). Mật khẩu được tạo riêng trên mỗi máy; không có mật khẩu chung cố định trong repository.
 
-## Demo phần tuần 2
+## Demo lịch sử, thống kê và phục hồi
 
 1. Mở Thống kê: đối chiếu tổng sản phẩm/tồn, hàng sắp hết và số đơn từng trạng thái. Giải thích số liệu toàn hệ thống, không theo bộ lọc đang chọn ở danh sách.
 2. Tạo SKU mới, tồn 5. Nhập thêm 2 với lý do cụ thể; mở Lịch sử để thấy +5, +2 và tài khoản thực hiện.
-3. Sửa giá; trong Lịch sử chọn “Tạo / sửa sản phẩm” để xem giá trước/sau, thời gian và người sửa. Dòng cũ trước tuần 2 hiện “Không ghi nhận”, không gán nhầm tài khoản.
+3. Sửa giá; trong Lịch sử chọn “Tạo / sửa sản phẩm” để xem giá trước/sau, thời gian và người sửa. Dòng cũ trước khi bổ sung nhật ký hiện “Không ghi nhận”, không gán nhầm tài khoản.
 4. Tạo đơn ×1; mở chi tiết để thấy người tạo và hai mốc Pending → Accepted. Lịch sử trừ kho liên kết tới đơn này và ghi đúng người tạo đơn.
 5. Mô phỏng Inventory không kết nối bằng bộ test tích hợp: đơn vẫn lưu Pending, thống kê còn số liệu đơn và báo kho không sẵn sàng. Khôi phục Inventory: đơn tự hoàn tất, không trừ thêm khi gửi lại cùng key.
 6. Chạy sao lưu/khôi phục theo README sang thư mục mới. Không thao tác trên dữ liệu gốc khi luyện phục hồi. Các kiểm thử tự động xác nhận bản phục hồi giữ lịch sử, không hồi sinh phiên đăng nhập cũ và tiếp tục xử lý Pending đúng một lần.

@@ -1,6 +1,8 @@
-# Stockflow — Đề tài 13: Quản lý tồn kho đa dịch vụ
+# Hệ thống quản lý tồn kho đa dịch vụ — Đề tài 13
 
-Dự án độc lập cho đề tài **Order Service gọi Inventory Service qua gRPC**, mỗi service sở hữu database riêng. Bản tuần 2 có giao diện tiếng Việt, đăng nhập và phân quyền nhân viên; quản lý sản phẩm, điều chỉnh tồn và đặt/tra cứu đơn hàng.
+Dự án độc lập cho đề tài **Order Service gọi Inventory Service qua gRPC**, mỗi service sở hữu database riêng. Ứng dụng Stockflow có giao diện tiếng Việt, đăng nhập và phân quyền nhân viên; quản lý sản phẩm, điều chỉnh tồn và đặt/tra cứu đơn hàng.
+
+Repository: [multi-service-inventory-management-system](https://github.com/dtc245200352-stack/multi-service-inventory-management-system). Phiên bản: **v0.2.0**.
 
 ## Chạy trên máy
 
@@ -135,7 +137,7 @@ Gói sao lưu chứa hai DB và file thông tin tài khoản, kèm SHA-256 để
 
 ## Tài liệu và tiến độ
 
-- [Kế hoạch 4 tuần và đối chiếu đề bài](docs/plan.md) — tuần 1–2 đã hoàn thiện sớm ngày 06/12, hạn nộp dự kiến khoảng 31/12.
+- [Kế hoạch thực hiện và đối chiếu đề bài](docs/plan.md).
 - [Kiến trúc và tính nhất quán dữ liệu](docs/architecture.md).
 - [Kịch bản demo](docs/demo.md).
 - [Kết quả kiểm chứng](docs/verification.md).

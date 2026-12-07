@@ -1,6 +1,6 @@
 # Kế hoạch 4 tuần — Đề tài 13
 
-Cập nhật 06/12/2026. Hạn nộp người thực hiện cho biết là khoảng 4 tuần nữa; 31/12 là mốc dự kiến, chưa phải hạn chính thức. Kế hoạch này dành riêng cho **quản lý tồn kho đa dịch vụ**.
+Cập nhật 07/12/2026. Hạn nộp người thực hiện cho biết là khoảng 4 tuần nữa; 31/12 là mốc dự kiến, chưa phải hạn chính thức. Kế hoạch này dành riêng cho **quản lý tồn kho đa dịch vụ**.
 
 ## Tuần 1: hoàn thiện chức năng và nền tảng sử dụng (03–09/12)
 
@@ -49,7 +49,7 @@ REST tối thiểu đã có: POST /orders, GET /orders/{id}, GET /products. gRPC
 | 13/12 | Rà biểu mẫu và quyền UI/API | Đã sửa retry điều chỉnh kho; 81/81 ca tích hợp đạt; kiểm tra UI desktop/390px |
 | 14/12 | Cài từ mã nguồn sạch | Bản xuất Git sạch restore/build đạt; runner tạo 3 tài khoản, 2 DB, 6 sản phẩm và restart giữ dữ liệu |
 | 15/12 | Dữ liệu demo và sao lưu/khôi phục | Runner hỗ trợ data-dir riêng; gói hai DB có checksum; restore vào thư mục mới, kiểm thử phục hồi đạt |
-| 16/12 | Tổng duyệt và chốt phiên bản | Tổng duyệt đạt; tài liệu chạy/demo/kiến trúc cập nhật; phiên bản phát hành v0.2.0-week2 |
+| 16/12 | Tổng duyệt và chốt phiên bản | Tổng duyệt đạt; tài liệu chạy/demo/kiến trúc cập nhật; phiên bản phát hành v0.2.0 |
 
 Không cần chờ đến ngày 10/12 để làm tuần 2; tiến độ tính theo phần việc đã được kiểm chứng. Báo cáo và slide vẫn ở tuần 3, chưa được tính vào phần hoàn thành này.
 

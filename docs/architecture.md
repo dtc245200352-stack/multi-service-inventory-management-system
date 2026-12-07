@@ -49,7 +49,7 @@ Hai tiến trình chạy localhost; gRPC HTTP/2 không TLS chỉ dành cho demo 
 
 `GET /products/{id}/movements` gọi gRPC `ListStockMovements`. Inventory xác nhận sản phẩm tồn tại, đếm và phân trang StockMovements trong read transaction. Order Service chỉ chuyển dữ liệu trả về, không truy cập Inventory DB. Lịch sử gồm số lượng thay đổi, lý do, thời gian và OrderId nếu biến động đến từ đơn được chấp nhận. Đơn bị từ chối không tạo biến động trừ kho.
 
-## Xác thực và phân quyền — tuần 1
+## Xác thực và phân quyền
 
 Order DB bổ sung StaffUsers (Id, Username, PasswordHash, Role, FailedAttempts, LockedUntil) và StaffSessions (Id, UserId, ExpiresAt). Mật khẩu dùng ASP.NET Identity PasswordHasher; cookie được ASP.NET Data Protection bảo vệ. Khóa Data Protection lưu dưới thư mục data/orders/keys, quyền thư mục 0700 trên Unix; data/ không được commit.
 
@@ -72,7 +72,7 @@ Giỏ nháp và yêu cầu chưa rõ kết quả lưu trong localStorage theo ID
 
 Tham khảo cơ chế CSRF: [Microsoft ASP.NET Core antiforgery](https://learn.microsoft.com/aspnet/core/security/anti-request-forgery?view=aspnetcore-10.0).
 
-## Lịch sử và thống kê — tuần 2 (05/12/2026)
+## Lịch sử và thống kê
 
 Order API lấy ID/tên từ phiên đã xác thực và tự gắn Actor vào protobuf. REST DTO không nhận Actor từ client. Tạo sản phẩm, sửa thông tin và điều chỉnh tồn ghi ProductEvents trong cùng transaction với dữ liệu thay đổi; điều chỉnh thất bại hoặc dùng version cũ không tạo lịch sử thành công giả. StockMovements giữ actor và OrderId khi trừ theo đơn.
 
