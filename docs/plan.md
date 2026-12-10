@@ -4,7 +4,7 @@ Cập nhật 10/12/2026. Hạn nộp người thực hiện cho biết là kho�
 
 ## Tuần 1: hoàn thiện chức năng và nền tảng sử dụng (03–09/12)
 
-**Phần hiện thực và kiểm chứng tuần 1 đã hoàn thành sớm trong ngày 03/12.** Chi tiết ở verification.md; phần tuần 2 được triển khai ngày 05/12 và chốt kiểm chứng ngày 06/12. Tuần 3 đã được đổi phạm vi sang hoàn thiện phần mềm theo yêu cầu ngày 10/12; báo cáo và slide tiếp tục để lại. Tuần 4 chưa hoàn thành.
+**Phần hiện thực và kiểm chứng tuần 1 đã hoàn thành sớm trong ngày 03/12.** Chi tiết ở verification.md; phần tuần 2 được triển khai ngày 05/12 và chốt kiểm chứng ngày 06/12. Tuần 3 đã được đổi phạm vi sang hoàn thiện phần mềm theo yêu cầu ngày 10/12; báo cáo và slide tiếp tục để lại. Phần kỹ thuật tuần 4 đã được kiểm chứng ngày 10/12; luyện bảo vệ, video, báo cáo và slide chưa hoàn thành.
 
 Các ngày dưới đây là mốc phân bổ công việc, không phải lịch tự chạy. Phần làm sớm được ghi đúng ngày thực tế 03/12, không tạo commit giả theo ngày.
 
@@ -69,16 +69,20 @@ Không cần chờ đến ngày 10/12 để làm tuần 2; tiến độ tính th
 
 Báo cáo, slide, video demo và luyện bảo vệ chưa hoàn thành; không gộp các phần đó vào kết quả phần mềm. Commit mới không đặt tên theo tuần. Kết quả cụ thể ghi trong verification.md.
 
-## Tuần 4: bảo vệ và dự phòng (24–30/12)
+## Tuần 4: tổng duyệt kỹ thuật và chuẩn bị bảo vệ (mốc dự kiến 24–30/12)
 
-| Ngày | Công việc | Kết quả cần có |
+**Phần kỹ thuật thực hiện sớm ngày 10/12/2026.** Theo yêu cầu, chưa làm báo cáo hoặc slide. Không tính luyện nói/ghi hình là đã xong chỉ vì có công cụ diễn tập API.
+
+| Mốc kế hoạch | Công việc | Kết quả thực tế |
 | --- | --- | --- |
-| 24/12 | Luyện giải thích REST, gRPC, database riêng | Tự trình bày được kiến trúc và hợp đồng protobuf |
-| 25/12 | Luyện giải thích transaction, idempotency, Pending | Phân biệt lỗi nghiệp vụ và lỗi kết nối |
-| 26/12 | Demo có bấm giờ, ghi hình dự phòng | Demo 5–7 phút gồm chấp nhận, từ chối, quyền, lịch sử |
-| 27/12 | Tổng hợp góp ý, sửa lỗi cần thiết | Chỉ thêm chức năng khi phù hợp hạn nộp |
-| 28/12 | Kiểm tra bản đóng gói trên môi trường sạch | Dependencies, dữ liệu demo và hướng dẫn đầy đủ |
-| 29/12 | Chốt báo cáo/slide, kiểm tra thông tin sinh viên | Tên file, mẫu và nội dung đúng yêu cầu môn |
-| 30/12 | Sao lưu, kiểm tra GitHub, sẵn sàng nộp | Bản cuối truy cập được; không chứa mật khẩu/dữ liệu riêng |
+| 24/12 | Luyện giải thích REST, gRPC, database riêng | Đã có điểm tự kiểm tra trong demo.md; người thực hiện chưa luyện trực tiếp |
+| 25/12 | Luyện giải thích transaction, idempotency, Pending | Đã có nội dung đối chiếu code; chưa đánh giá khả năng trình bày của người thực hiện |
+| 26/12 | Demo có bấm giờ, ghi hình dự phòng | Đã có khung 7 phút và 12/12 bước diễn tập API đạt; chưa bấm giờ thao tác UI hoặc ghi video |
+| 27/12 | Rà lỗi cần thiết và góp ý | Đã sửa kiểm tra manifest/cấu hình sao lưu, bổ sung 8 kiểm thử đạt; chưa nhận góp ý giảng viên |
+| 28/12 | Kiểm tra gói mã nguồn sạch | Đã đạt restore/build, 8 ca sao lưu và 12 bước diễn tập trên bản giải nén mới |
+| 29/12 | Chốt báo cáo/slide | Hoãn theo yêu cầu, không thực hiện |
+| 30/12 | Sao lưu và chốt bản phần mềm trên GitHub | Đã sao lưu local và verify đạt; mã nguồn chốt v0.3.0, commit tiếng Việt theo công việc |
+
+Bộ kỹ thuật bàn giao gồm source, công cụ kiểm thử, diễn tập, kiểm tra sao lưu và gói ZIP có SHA-256. Dữ liệu/mật khẩu/bản sao lưu không đưa lên GitHub. Chưa tuyên bố toàn bộ hồ sơ nộp hoặc việc bảo vệ đã hoàn thành.
 
 Ngày 31/12 là mốc nộp tạm tính. Khi có ngày chính thức thì điều chỉnh các mốc cuối. Mỗi buổi làm việc sẽ cập nhật kết quả kiểm chứng và GitHub sau khi kiểm tra, không tự động chạy hoặc push hàng ngày ngoài phiên làm việc.

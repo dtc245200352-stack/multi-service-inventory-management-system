@@ -2,7 +2,7 @@
 
 Dự án độc lập cho đề tài **Order Service gọi Inventory Service qua gRPC**, mỗi service sở hữu database riêng. Ứng dụng Stockflow có giao diện tiếng Việt, đăng nhập và phân quyền nhân viên; quản lý sản phẩm, điều chỉnh tồn và đặt/tra cứu đơn hàng.
 
-Repository: [multi-service-inventory-management-system](https://github.com/dtc245200352-stack/multi-service-inventory-management-system). Bản phát hành gần nhất: **v0.2.0**; nhánh phát triển có thêm đổi mật khẩu, kiểm tra khởi động, đóng gói và diễn tập khôi phục.
+Repository: [multi-service-inventory-management-system](https://github.com/dtc245200352-stack/multi-service-inventory-management-system). Phiên bản: **v0.3.0** — có đổi mật khẩu, kiểm tra khởi động, đóng gói mã nguồn và diễn tập khôi phục.
 
 ## Chạy trên máy
 

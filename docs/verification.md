@@ -1,5 +1,17 @@
 # Kết quả kiểm chứng — cập nhật 10/12/2026
 
+## Diễn tập và kiểm tra bàn giao — 10/12/2026
+
+- `scripts/backup.py verify` kiểm tra gói mà không khôi phục hoặc xóa phiên trong gói. Manifest sai kiểu/JSON hỏng, file hỏng, symlink và cấu hình không dùng được bị từ chối. Giới hạn file thông tin tài khoản được đồng bộ với runner.
+- **8/8 kiểm thử sao lưu đạt**. Trong đó đối chiếu hash mọi file trước/sau verify không đổi; khôi phục chỉ xóa phiên của bản phục hồi, không xóa phiên của DB nguồn; thư mục đích cũ không bị ghi đè.
+- `python3 scripts/verify.py --no-restore`: toàn bộ bước đạt (lần này 34,6 giây trên máy hiện tại), build **0 warning, 0 error**, **99/99 ca tích hợp**, 5 ca runner, 5 ca đóng gói, 8 ca sao lưu, bootstrap/restart và giỏ nháp. Thời gian này không phải benchmark tải.
+- `scripts/rehearse.py` đạt **12/12 bước** qua REST/gRPC thật: 3 tài khoản, tồn 5 → 7 → 5; Accepted 20.000 đồng; Rejected khi đặt 6; gửi lại không trừ thêm; quyền API; lịch sử; sao lưu; thu hồi phiên khi restore; giữ đơn/tồn và idempotency sau restore.
+- Bộ diễn tập được giữ riêng ở `data/dien-tap-ban-giao-20261210/`; không thay dữ liệu demo mặc định. Thử chạy lại cùng thư mục bị từ chối, hash toàn bộ file cũ không đổi. Các tiến trình diễn tập đã dừng.
+- Đã sao lưu dữ liệu demo hiện tại vào `backups/ban-giao-20261210`, sau đó verify đạt. Gói có dữ liệu và thông tin tài khoản nên chỉ lưu local, được Git bỏ qua.
+- Gói source commit `fc85b5562821` được giải nén sang thư mục mới với đường dẫn vật lý nhất quán: checksum khớp, không có data/bin/obj; restore/build đạt 0 lỗi/cảnh báo; 8 ca sao lưu và **12/12 bước diễn tập từ chính gói giải nén đều đạt**. Thay đổi sau commit này để chốt v0.3.0 chỉ là README/kế hoạch/kết quả kiểm chứng.
+- Môi trường xác minh vẫn là macOS với cache NuGet sẵn có; chưa kiểm tra máy Windows/Linux. Diễn tập API không phải kiểm tra thao tác UI, video hoặc bằng chứng người thực hiện đã luyện bảo vệ.
+- Chưa tạo báo cáo học thuật hay slide theo yêu cầu người thực hiện. Phần luyện trình bày, ghi hình và góp ý giảng viên được giữ trạng thái chưa hoàn thành.
+
 ## Quy trình kiểm tra, khởi động và đóng gói — 10/12/2026
 
 - `python3 scripts/verify.py --no-restore`: tất cả bước đạt trong lần chạy 32 giây trên máy hiện tại; đây là thời gian bộ kiểm thử, không phải benchmark hiệu năng hệ thống.
@@ -12,7 +24,7 @@
 
 ### Cài từ gói mã nguồn sạch
 
-- Gói kiểm chứng xuất từ commit `f249adb6d690`, có ZIP và SHA-256; không có `data`, `bin`, `obj` hay database. Các thay đổi sau mốc này chỉ cập nhật README/kế hoạch/kết quả kiểm chứng.
+- Gói kiểm chứng ở lượt trước xuất từ commit `f249adb6d690` (tương ứng `e0c24f21e861` sau khi đổi nội dung commit sang tiếng Việt, không đổi file). Gói có ZIP và SHA-256; không có `data`, `bin`, `obj` hay database. Phần chênh lệch khi chốt lượt đóng gói đó chỉ là README/kế hoạch/kết quả kiểm chứng.
 - Lần đầu gọi restore/build bằng đường dẫn `/var/...` trong khi project reference được chuẩn hóa thành `/private/var/...`: build đạt nhưng deps.json thiếu Inventory.Contracts, dịch vụ không khởi động. Đây là kết quả thất bại đã phát hiện trong bước kiểm chứng, không bỏ qua.
 - Xóa output build chỉ trong bản giải nén tạm, chuẩn hóa thư mục làm việc bằng Path.resolve(), restore/build từ cùng thư mục vật lý: đạt **0 warning, 0 error**; cả hai dịch vụ khởi động, tạo 3 tài khoản/6 sản phẩm/2 DB; restart và kiểm tra giỏ nháp đạt.
 - scripts/verify.py vốn dùng ROOT.resolve() và chạy các lệnh trong thư mục đó. README thêm hướng dẫn `cd -P` khi thao tác tay trên macOS/Linux để tránh trộn đường dẫn symlink.
