@@ -2,11 +2,11 @@
 
 Dự án độc lập cho đề tài **Order Service gọi Inventory Service qua gRPC**, mỗi service sở hữu database riêng. Ứng dụng Stockflow có giao diện tiếng Việt, đăng nhập và phân quyền nhân viên; quản lý sản phẩm, điều chỉnh tồn và đặt/tra cứu đơn hàng.
 
-Repository: [multi-service-inventory-management-system](https://github.com/dtc245200352-stack/multi-service-inventory-management-system). Bản phát hành gần nhất: **v0.2.0**; nhánh phát triển có thêm chức năng đổi mật khẩu.
+Repository: [multi-service-inventory-management-system](https://github.com/dtc245200352-stack/multi-service-inventory-management-system). Bản phát hành gần nhất: **v0.2.0**; nhánh phát triển có thêm đổi mật khẩu, kiểm tra khởi động và công cụ đóng gói.
 
 ## Chạy trên máy
 
-Yêu cầu: .NET SDK 10 và Python 3.9 trở lên. Node.js cần cho bộ kiểm thử; Git cần cho công cụ đóng gói. Không cần Docker hay thư viện Python bên ngoài.
+Yêu cầu: .NET SDK 10 và Python 3.9 trở lên. Node.js cần cho bộ kiểm thử; Git cần cho công cụ đóng gói. Không cần Docker hay thư viện Python bên ngoài. Trên macOS/Linux, vào thư mục dự án bằng `cd -P <duong-dan-du-an>` trước khi restore/build để dùng đường dẫn vật lý nhất quán.
 
 ```sh
 dotnet restore Stockflow.slnx --disable-parallel --disable-build-servers -m:1
@@ -73,7 +73,7 @@ python3 scripts/test_bootstrap.py
 node scripts/test_draft.mjs
 ```
 
-Script khởi động hai tiến trình .NET thật trên cổng tạm, dùng gRPC thật và hai database tạm. Bộ kiểm tra hiện định nghĩa 99 ca về nghiệp vụ, cạnh tranh tồn, retry, dữ liệu sau restart, tìm kiếm/lịch sử, đăng nhập/phân quyền, sản phẩm ngừng bán, khóa gRPC, nâng cấp schema, danh tính người thao tác, thống kê và sao lưu/khôi phục cả hai dịch vụ. **99/99 ca đã chạy đạt**; chi tiết kết quả được ghi trong [verification.md](docs/verification.md). Kiểm tra giỏ nháp cần Node.js và không cài thêm thư viện. `test_bootstrap.py` chạy runner trên dữ liệu mới, đăng nhập cả ba vai trò, rồi kiểm tra khởi động lại không tạo trùng dữ liệu. Các kiểm thử dùng thư mục và cổng tạm; dữ liệu demo của bạn không bị thay đổi.
+Script khởi động hai tiến trình .NET thật trên cổng tạm, dùng gRPC thật và hai database tạm. Bộ kiểm tra hiện định nghĩa 99 ca về nghiệp vụ, cạnh tranh tồn, retry, dữ liệu sau restart, tìm kiếm/lịch sử, đăng nhập/phân quyền, sản phẩm ngừng bán, khóa gRPC, nâng cấp schema, danh tính người thao tác, thống kê, đổi mật khẩu/thu hồi phiên và sao lưu/khôi phục cả hai dịch vụ. **99/99 ca đã chạy đạt**; chi tiết kết quả được ghi trong [verification.md](docs/verification.md). Kiểm tra giỏ nháp cần Node.js và không cài thêm thư viện. `test_bootstrap.py` chạy runner trên dữ liệu mới, đăng nhập cả ba vai trò, rồi kiểm tra khởi động lại không tạo trùng dữ liệu. Các kiểm thử dùng thư mục và cổng tạm; dữ liệu demo của bạn không bị thay đổi.
 
 ## API
 

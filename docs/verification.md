@@ -10,6 +10,14 @@
 - **99/99 kiểm thử tích hợp đạt lại** qua lệnh kiểm tra chung, gồm phục hồi Pending, cạnh tranh tồn, sao lưu và đổi mật khẩu.
 - Gói chỉ chứa mã nguồn commit, yêu cầu máy nhận có SDK/Python và restore/build; không kèm runtime, DB hoặc mật khẩu demo. Kiểm tra đường dẫn không phải quét bí mật toàn diện trong nội dung file.
 
+### Cài từ gói mã nguồn sạch
+
+- Gói kiểm chứng xuất từ commit `f249adb6d690`, có ZIP và SHA-256; không có `data`, `bin`, `obj` hay database. Các thay đổi sau mốc này chỉ cập nhật README/kế hoạch/kết quả kiểm chứng.
+- Lần đầu gọi restore/build bằng đường dẫn `/var/...` trong khi project reference được chuẩn hóa thành `/private/var/...`: build đạt nhưng deps.json thiếu Inventory.Contracts, dịch vụ không khởi động. Đây là kết quả thất bại đã phát hiện trong bước kiểm chứng, không bỏ qua.
+- Xóa output build chỉ trong bản giải nén tạm, chuẩn hóa thư mục làm việc bằng Path.resolve(), restore/build từ cùng thư mục vật lý: đạt **0 warning, 0 error**; cả hai dịch vụ khởi động, tạo 3 tài khoản/6 sản phẩm/2 DB; restart và kiểm tra giỏ nháp đạt.
+- scripts/verify.py vốn dùng ROOT.resolve() và chạy các lệnh trong thư mục đó. README thêm hướng dẫn `cd -P` khi thao tác tay trên macOS/Linux để tránh trộn đường dẫn symlink.
+- Kiểm chứng trên máy macOS hiện tại với cache NuGet có sẵn; chưa phải kiểm chứng máy hoàn toàn mới, Windows hoặc Linux. Không tạo báo cáo học thuật, slide hoặc video demo trong phần việc này.
+
 ## Đổi mật khẩu và thu hồi phiên — 10/12/2026
 
 - Build đạt, 0 warning và 0 error; cú pháp JavaScript/Python hợp lệ.

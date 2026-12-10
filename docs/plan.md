@@ -51,21 +51,21 @@ REST tối thiểu đã có: POST /orders, GET /orders/{id}, GET /products. gRPC
 | 15/12 | Dữ liệu demo và sao lưu/khôi phục | Runner hỗ trợ data-dir riêng; gói hai DB có checksum; restore vào thư mục mới, kiểm thử phục hồi đạt |
 | 16/12 | Tổng duyệt và chốt phiên bản | Tổng duyệt đạt; tài liệu chạy/demo/kiến trúc cập nhật; phiên bản phát hành v0.2.0 |
 
-Không cần chờ đến ngày 10/12 để làm tuần 2; tiến độ tính theo phần việc đã được kiểm chứng. Báo cáo và slide vẫn ở tuần 3, chưa được tính vào phần hoàn thành này.
+Không cần chờ đến ngày 10/12 để làm tuần 2; tiến độ tính theo phần việc đã được kiểm chứng. Báo cáo và slide chưa thực hiện; phạm vi tuần 3 được điều chỉnh bên dưới theo yêu cầu ngày 10/12.
 
 ## Tuần 3: hoàn thiện phần mềm (điều chỉnh phạm vi ngày 10/12)
 
-Người thực hiện yêu cầu tiếp tục phần mềm, **chưa làm báo cáo hoặc slide**. Kế hoạch tài liệu trước đây được hoãn, không tính là đã hoàn thành. Không cần chờ đến các mốc 17–23/12 mới thực hiện.
+**Các phần hiện thực và kiểm chứng dưới đây hoàn tất ngày 10/12/2026.** Người thực hiện yêu cầu tiếp tục phần mềm, **chưa làm báo cáo hoặc slide**. Kế hoạch tài liệu trước đây được hoãn, không tính là đã hoàn thành. Không cần chờ đến các mốc 17–23/12 mới thực hiện.
 
 | Phần việc | Tiêu chí hoàn tất | Trạng thái |
 | --- | --- | --- |
 | Đổi mật khẩu | Cả ba vai trò tự đổi; thu hồi phiên; chống ghi đè khi đổi đồng thời | Đã đạt 18 ca mới, tổng 99 ca tích hợp |
 | Kiểm tra cấu hình khởi động | Báo lỗi cổng/file cấu hình/HTTP2; không thay dữ liệu cũ | Đã đạt 5 kiểm thử runner |
 | Xác nhận sẵn sàng | Chỉ báo ready sau khi REST gọi gRPC được; lỗi thì dừng dịch vụ | Đã kiểm tra chạy mới và restart |
-| Kiểm tra tổng hợp bằng một lệnh | Restore/build, giỏ nháp, runner, đóng gói và tích hợp | Đang kiểm chứng |
-| Đóng gói theo tên dự án | ZIP mã nguồn theo commit + SHA-256; không chứa dữ liệu riêng | Đang kiểm chứng |
-| Cài thử gói sạch | Giải nén, restore/build, tạo 2 DB và đăng nhập ba vai trò | Chưa chốt |
-| Commit/push theo chức năng | Tên commit mô tả công việc; mã nguồn trên GitHub khớp local | Đang thực hiện |
+| Kiểm tra tổng hợp bằng một lệnh | Restore/build, giỏ nháp, runner, đóng gói và tích hợp | Đã đạt; xem verification.md |
+| Đóng gói theo tên dự án | ZIP mã nguồn theo commit + SHA-256; không chứa dữ liệu riêng | Đã đạt; xem verification.md |
+| Cài thử gói sạch | Giải nén, restore/build, tạo 2 DB và đăng nhập ba vai trò | Đã đạt restore/build, bootstrap/restart và giỏ nháp từ gói sạch |
+| Commit/push theo chức năng | Tên commit mô tả công việc; mã nguồn trên GitHub khớp local | Commit theo chức năng; bàn giao trên nhánh codex/inventory-foundation |
 
 Báo cáo, slide, video demo và luyện bảo vệ chưa hoàn thành; không gộp các phần đó vào kết quả phần mềm. Commit mới không đặt tên theo tuần. Kết quả cụ thể ghi trong verification.md.
 
