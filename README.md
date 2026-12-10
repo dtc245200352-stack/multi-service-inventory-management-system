@@ -2,7 +2,7 @@
 
 Dự án độc lập cho đề tài **Order Service gọi Inventory Service qua gRPC**, mỗi service sở hữu database riêng. Ứng dụng Stockflow có giao diện tiếng Việt, đăng nhập và phân quyền nhân viên; quản lý sản phẩm, điều chỉnh tồn và đặt/tra cứu đơn hàng.
 
-Repository: [multi-service-inventory-management-system](https://github.com/dtc245200352-stack/multi-service-inventory-management-system). Bản phát hành gần nhất: **v0.2.0**; nhánh phát triển có thêm đổi mật khẩu, kiểm tra khởi động và công cụ đóng gói.
+Repository: [multi-service-inventory-management-system](https://github.com/dtc245200352-stack/multi-service-inventory-management-system). Bản phát hành gần nhất: **v0.2.0**; nhánh phát triển có thêm đổi mật khẩu, kiểm tra khởi động, đóng gói và diễn tập khôi phục.
 
 ## Chạy trên máy
 
@@ -65,7 +65,7 @@ Chạy toàn bộ quy trình restore, build và kiểm tra bằng một lệnh:
 python3 scripts/verify.py
 ```
 
-Nếu đã restore thành công, dùng `python3 scripts/verify.py --no-restore`. Quy trình dừng khi có lỗi; kiểm tra trên dữ liệu/cổng tạm. Gồm kiểm thử khởi động, đóng gói, giỏ nháp và tích hợp. Nếu muốn chạy từng bộ, build trước rồi chạy:
+Nếu đã restore thành công, dùng `python3 scripts/verify.py --no-restore`. Quy trình dừng khi có lỗi; kiểm tra trên dữ liệu/cổng tạm. Gồm kiểm thử khởi động, đóng gói, kiểm tra gói sao lưu, giỏ nháp và tích hợp. Nếu muốn chạy từng bộ, build trước rồi chạy:
 
 ```sh
 python3 scripts/test_integration.py
@@ -157,6 +157,14 @@ python3 scripts/backup.py create --data-dir data --output backups/ban-demo-01
 
 Công cụ lấy khóa ghi của cả Order DB và Inventory DB rồi sao chụp bằng SQLite Backup API. Nên dừng runner trong buổi demo trước khi sao lưu để tránh gián đoạn thao tác ghi; công cụ vẫn kiểm tra và khóa dữ liệu nếu service còn chạy. Output phải là thư mục mới nằm ngoài thư mục dữ liệu nguồn. Đừng tự copy riêng một file DB khi dịch vụ đang chạy.
 
+Có thể kiểm tra gói trước khi dùng, không khôi phục hoặc xóa phiên trong gói:
+
+```sh
+python3 scripts/backup.py verify --backup backups/ban-demo-01
+```
+
+Lệnh kiểm tra manifest, đường dẫn, SHA-256, cấu trúc/integrity hai DB và file cấu hình. File hỏng hoặc cấu hình không hợp lệ làm lệnh trả mã lỗi. Đây không phải chứng thực nguồn gốc gói; chỉ dùng bản sao lưu do bạn quản lý.
+
 Khôi phục vào **thư mục chưa tồn tại**, giữ nguyên dữ liệu gốc:
 
 ```sh
@@ -167,6 +175,30 @@ python3 scripts/run.py --data-dir data/khoi-phuc-01 --port 5280 --grpc-port 5282
 Mở http://localhost:5280 và đăng nhập bằng thông tin trong `data/khoi-phuc-01/demo-accounts.json`. Phiên đăng nhập cũ bị thu hồi; khóa cookie được tạo mới. Đơn Pending trong bản sao lưu tiếp tục phục hồi bằng cùng OrderId, không tạo lại đơn bằng tay.
 
 Gói sao lưu chứa hai DB và file thông tin tài khoản, kèm SHA-256 để phát hiện hỏng file. SHA-256 không chứng minh nguồn gốc; chỉ khôi phục gói do bạn quản lý. Gói không mã hóa, cần lưu riêng tư; `backups/` và `data/` được Git bỏ qua. Không đưa gói này lên repository công khai.
+
+## Diễn tập trước khi demo
+
+Sau khi build, chạy với một thư mục **chưa tồn tại**:
+
+```sh
+python3 scripts/rehearse.py --output data/dien-tap-moi
+```
+
+Công cụ khởi động hai service trên cổng tạm, tạo bộ dữ liệu riêng và thực hiện 12 bước qua API thật: đăng nhập ba vai trò, tạo sản phẩm, nhập kho, chấp nhận/từ chối đơn, gửi lại không trừ lặp, quyền API, lịch sử, sao lưu và khôi phục. Kết thúc sẽ dừng các tiến trình diễn tập, giữ dữ liệu để bạn kiểm tra:
+
+- `data/dien-tap-moi/result.json`: kết quả từng bước và thời gian chạy tự động.
+- `data/dien-tap-moi/data/`: dữ liệu trước khôi phục.
+- `data/dien-tap-moi/backup/`: gói sao lưu riêng tư.
+- `data/dien-tap-moi/restored/`: dữ liệu đã khôi phục.
+- `data/dien-tap-moi/services.log`: log để xử lý lỗi nếu có.
+
+Có thể mở bộ đã khôi phục trên các cổng riêng:
+
+```sh
+python3 scripts/run.py --data-dir data/dien-tap-moi/restored --port 5280 --grpc-port 5282 --health-port 5281 --no-seed
+```
+
+Mở http://localhost:5280. Mật khẩu nằm trong `data/dien-tap-moi/restored/demo-accounts.json` trên máy. Đừng đưa thư mục diễn tập lên GitHub. Công cụ từ chối thư mục đầu ra đã có; mỗi lần diễn tập chọn tên mới, không xóa dữ liệu cũ. Đây là diễn tập API tự động, không phải video hoặc bằng chứng bạn đã luyện thuyết trình.
 
 ## Tài liệu và tiến độ
 

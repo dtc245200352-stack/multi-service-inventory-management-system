@@ -34,3 +34,40 @@ Các ca kiểm tra trong script phải được chạy sau build; kết quả th
 6. Chạy sao lưu/khôi phục theo README sang thư mục mới. Không thao tác trên dữ liệu gốc khi luyện phục hồi. Các kiểm thử tự động xác nhận bản phục hồi giữ lịch sử, không hồi sinh phiên đăng nhập cũ và tiếp tục xử lý Pending đúng một lần.
 
 Dữ liệu demo nền gồm 6 sản phẩm ở các mức tồn 0, 8, 12, 20, 35, 50 để trình bày hàng hết/sắp hết/còn hàng. Muốn luyện lại từ đầu, dùng `--data-dir data/demo-moi` với thư mục chưa sử dụng thay vì xóa DB cũ.
+
+## Diễn tập có thể lặp lại
+
+Chạy `python3 scripts/rehearse.py --output data/dien-tap-moi` sau build. Mỗi lần chọn thư mục mới. Đọc result.json để biết từng bước đạt/chưa đạt; không dùng thời gian chạy tự động làm thời lượng thuyết trình. Công cụ không thực hiện bấm giao diện, không tạo video và không thay dữ liệu demo mặc định.
+
+Mở bộ dữ liệu restored theo README để xem SKU **DEMO-BAO-VE**, tồn 5; một đơn Accepted 20.000 đồng và một đơn Rejected vì cần 6 khi chỉ có 5. Lịch sử có +5, +2, -2. Các tài khoản có mật khẩu riêng trong file bootstrap của bộ diễn tập.
+
+## Khung thao tác trực tiếp khoảng 7 phút
+
+Đây là phân bổ thời gian dự kiến để người thực hiện luyện, chưa phải kết quả đã bấm giờ.
+
+| Thời gian dự kiến | Thao tác | Điều cần chứng minh |
+| --- | --- | --- |
+| 0:00–0:45 | Giới thiệu Order/Inventory và hai file DB | API phục vụ client, gRPC nối hai dịch vụ; dữ liệu có chủ sở hữu riêng |
+| 0:45–1:45 | Đăng nhập admin, tạo SKU mới tồn 5; nhập thêm 2 | Danh mục và kho có lịch sử, tồn lên 7 |
+| 1:45–3:00 | Đặt 2 sản phẩm; mở đơn Accepted | Tồn còn 5, tổng 20.000 đồng nếu đặt giá 10.000 |
+| 3:00–3:45 | Đặt 6 khi chỉ còn 5 | Rejected, tồn không đổi |
+| 3:45–4:45 | Mở lịch sử kho và lịch sử đơn | Nhập/trừ có tác nhân, đơn có Pending → Accepted |
+| 4:45–5:45 | Đăng nhập Sales/Warehouse và xem quyền | Sales tạo đơn; Warehouse điều chỉnh kho; API cũng chặn thao tác sai quyền |
+| 5:45–7:00 | Trình bày kết quả diễn tập và bản dữ liệu khôi phục | Giữ đơn/tồn, thu hồi phiên và gửi lặp không trừ thêm |
+
+Không mở file mật khẩu khi chia sẻ hoặc ghi màn hình. Chỉ chuẩn bị thông tin đăng nhập trước buổi demo.
+
+## Tự kiểm tra phần giải thích
+
+| Câu hỏi | Ý chính cần tự trình bày |
+| --- | --- |
+| Kiểm tra còn hàng rồi mới trừ đã đủ chưa? | Chưa: các đơn có thể cùng đọc một lượng tồn. DeductStock kiểm tra và trừ trong transaction mới quyết định kết quả. |
+| Mất phản hồi sau khi kho đã trừ thì sao? | Giữ Pending; thử lại cùng OrderId. Biên nhận trong Inventory trả kết quả cũ nên không trừ lần hai. |
+| Vì sao không báo Rejected khi Inventory ngắt? | Chưa biết giao dịch kho đã hoàn tất hay chưa; lỗi kết nối khác việc xác định không đủ hàng. |
+| Có transaction xuyên hai database không? | Không. Lưu Pending, biên nhận và retry để hai dịch vụ hội tụ; có khoảng thời gian trạng thái chưa đồng bộ. |
+| Sửa giá sản phẩm có đổi đơn cũ không? | Không: đơn Accepted giữ snapshot tên/giá tại thời điểm xử lý. |
+| Giấu nút có phải phân quyền không? | Chưa đủ. API kiểm tra vai trò; gọi HTTP trực tiếp sai quyền trả 403. |
+| Sao lưu bằng copy một file DB được không? | Không dùng cách đó khi đang chạy. Công cụ khóa hai writer và dùng SQLite Backup API; restore sang thư mục mới. |
+| Có thể đưa bản local lên Internet ngay không? | Chưa: cần HTTPS/TLS, quản lý secret/tài khoản, vận hành và kiểm tra tải/bảo mật phù hợp. |
+
+Phần luyện nói, bấm giờ trực tiếp, ghi video và tiếp nhận góp ý của giảng viên vẫn cần người thực hiện tham gia. Chưa tạo báo cáo hoặc slide.
