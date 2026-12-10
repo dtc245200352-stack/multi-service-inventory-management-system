@@ -14,7 +14,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--no-restore', action='store_true', help='Use an already restored NuGet cache/project assets.')
     args = parser.parse_args()
-    for tool in ('dotnet', 'node'):
+    for tool in ('dotnet', 'node', 'git'):
         if not shutil.which(tool):
             parser.error(f'{tool} was not found in PATH. Install the prerequisites in README.md.')
     steps = []
@@ -25,6 +25,7 @@ def main():
         ('Check browser JavaScript syntax', ['node', '--check', 'src/Orders.Service/wwwroot/app.js']),
         ('Verify persistent drafts', ['node', 'scripts/test_draft.mjs']),
         ('Verify source-package safety', [sys.executable, 'scripts/test_package.py']),
+        ('Verify backup inspection and safe restore', [sys.executable, 'scripts/test_backup.py']),
         ('Verify startup validation', [sys.executable, 'scripts/test_runner.py']),
         ('Verify fresh startup and restart', [sys.executable, 'scripts/test_bootstrap.py']),
         ('Verify REST, gRPC, recovery and account security', [sys.executable, 'scripts/test_integration.py']),

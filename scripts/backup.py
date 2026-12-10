@@ -35,7 +35,9 @@ def validate_database(path, expected):
 
 def validate_credentials(path):
     values = json.loads(path.read_text())
-    if not isinstance(values, dict) or any(not isinstance(values.get(k),str) or len(values[k]) < n for k,n in [('Admin',12),('Warehouse',12),('Sales',12),('InternalServiceKey',32)]):
+    if not isinstance(values, dict) or any(
+        not isinstance(values.get(k),str) or not low <= len(values[k]) <= high or not values[k].strip()
+        for k,low,high in [('Admin',12,128),('Warehouse',12,128),('Sales',12,128),('InternalServiceKey',32,256)]):
         raise ValueError('Invalid credentials file')
 
 
@@ -73,12 +75,11 @@ def create(data_dir, output):
     return output
 
 
-def restore(backup, destination):
-    backup, destination = backup.resolve(), destination.resolve()
-    if destination.exists():
-        raise ValueError('Restore destination must not exist. Existing data will never be overwritten.')
+def verify(backup):
+    """Validate a private bundle without restoring or changing any files."""
+    backup = backup.resolve()
     manifest = json.loads((backup/'manifest.json').read_text())
-    if manifest.get('format') != 1 or set(manifest.get('files',{})) != set(FILES):
+    if not isinstance(manifest, dict) or manifest.get('format') != 1 or not isinstance(manifest.get('files'), dict) or set(manifest['files']) != set(FILES):
         raise ValueError('Unsupported or incomplete backup manifest')
     for name in FILES:
         source = backup/name
@@ -87,6 +88,14 @@ def restore(backup, destination):
     for name in DATABASES:
         validate_database(backup/name, name)
     validate_credentials(backup/'demo-accounts.json')
+    return backup
+
+
+def restore(backup, destination):
+    backup, destination = backup.resolve(), destination.resolve()
+    if destination.exists():
+        raise ValueError('Restore destination must not exist. Existing data will never be overwritten.')
+    verify(backup)
     destination.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.stockflow-restore-',dir=destination.parent) as temporary:
         stage=Path(temporary)/'data';stage.mkdir(mode=0o700)
@@ -106,9 +115,12 @@ def main():
     commands=parser.add_subparsers(dest='command',required=True)
     backup=commands.add_parser('create');backup.add_argument('--data-dir',type=Path,default=Path('data'));backup.add_argument('--output',type=Path,required=True)
     recover=commands.add_parser('restore');recover.add_argument('--backup',type=Path,required=True);recover.add_argument('--destination',type=Path,required=True)
+    inspect=commands.add_parser('verify');inspect.add_argument('--backup',type=Path,required=True)
     args=parser.parse_args()
     try:
-        result=create(args.data_dir,args.output) if args.command=='create' else restore(args.backup,args.destination)
+        if args.command=='create':result=create(args.data_dir,args.output)
+        elif args.command=='verify':result=verify(args.backup)
+        else:result=restore(args.backup,args.destination)
     except (ValueError,OSError,sqlite3.Error) as error:
         parser.exit(1,'Backup/restore failed: '+str(error)+'\n')
     print(f'{args.command.capitalize()} complete: {result}')
