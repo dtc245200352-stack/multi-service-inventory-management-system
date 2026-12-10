@@ -166,6 +166,27 @@ document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('di
 $('customer').oninput=saveDraft;
 $('products-prev').onclick=()=>{productPage--;renderProducts();};$('products-next').onclick=()=>{productPage++;renderProducts();};
 $('login-form').onsubmit=async event=>{event.preventDefault();$('login-submit').disabled=true;$('login-error').textContent='';try{csrfToken=(await api('/auth/csrf')).token;const user=await api('/auth/login',{method:'POST',body:JSON.stringify({username:$('username').value,password:$('password').value})});await enterApp(user);}catch(error){$('login-error').textContent=error.message;}finally{$('login-submit').disabled=false;}};
+let changingPassword=false;
+$('change-password').onclick=()=>{
+ if(submitting)return;
+ $('password-form').reset();$('password-form').querySelector('.form-error').textContent='';$('password-dialog').showModal();
+};
+$('password-dialog').addEventListener('close',()=>{$('password-form').reset();});
+$('password-form').onsubmit=async event=>{
+ event.preventDefault();if(changingPassword)return;
+ const form=event.currentTarget,submit=form.querySelector('button.primary'),error=form.querySelector('.form-error');
+ const currentPassword=$('current-password').value,newPassword=$('new-password').value;
+ error.textContent='';
+ if(newPassword!==$('confirm-password').value){error.textContent='Hai lần nhập mật khẩu mới chưa khớp.';return;}
+ if(!newPassword.trim()||newPassword===currentPassword){error.textContent='Mật khẩu mới phải khác mật khẩu hiện tại và không chỉ gồm khoảng trắng.';return;}
+ changingPassword=true;submit.disabled=true;
+ try{
+  await api('/auth/password',{method:'POST',body:JSON.stringify({currentPassword,newPassword})});
+  showLogin('Đã đổi mật khẩu và đăng xuất mọi phiên. Đăng nhập lại bằng mật khẩu mới.');
+ }catch(failure){
+  error.textContent=failure.status?failure.message:'Chưa xác nhận được kết quả. Đăng nhập lại bằng mật khẩu mới để kiểm tra trước khi thử đổi lại.';
+ }finally{changingPassword=false;submit.disabled=false;$('current-password').value='';$('new-password').value='';$('confirm-password').value='';}
+};
 $('logout').onclick=async()=>{if(submitting)return;try{await api('/auth/logout',{method:'POST',body:'{}'});showLogin();}catch(error){notice(error.message,true);}};
 async function start(){try{const user=await api('/auth/me');await enterApp(user);}catch(error){showLogin(error.status===401?'':error.message);}}
 start();setInterval(()=>{if(currentUser&&$('order-dialog').open&&focusedOrder){showOrder(focusedOrder,true);return;}if(currentUser&&!document.hidden&&!submitting&&!document.querySelector('dialog[open]')&&!document.activeElement.matches('input,select'))refresh(true);},5000);

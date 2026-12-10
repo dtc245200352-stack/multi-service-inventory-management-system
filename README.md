@@ -2,7 +2,7 @@
 
 Dự án độc lập cho đề tài **Order Service gọi Inventory Service qua gRPC**, mỗi service sở hữu database riêng. Ứng dụng Stockflow có giao diện tiếng Việt, đăng nhập và phân quyền nhân viên; quản lý sản phẩm, điều chỉnh tồn và đặt/tra cứu đơn hàng.
 
-Repository: [multi-service-inventory-management-system](https://github.com/dtc245200352-stack/multi-service-inventory-management-system). Phiên bản: **v0.2.0**.
+Repository: [multi-service-inventory-management-system](https://github.com/dtc245200352-stack/multi-service-inventory-management-system). Bản phát hành gần nhất: **v0.2.0**; nhánh phát triển có thêm chức năng đổi mật khẩu.
 
 ## Chạy trên máy
 
@@ -16,7 +16,7 @@ python3 scripts/run.py
 
 Mở **http://localhost:5180**. Nhấn Ctrl+C trong terminal để dừng cả hai service. Lần đầu Inventory tự tạo 6 sản phẩm demo. Các lần sau giữ nguyên dữ liệu.
 
-Lần chạy đầu, script tạo mật khẩu ngẫu nhiên trong `data/demo-accounts.json` cho các tài khoản `admin`, `warehouse`, `sales`. Mở file này trên máy để lấy mật khẩu tương ứng với khóa `Admin`, `Warehouse`, `Sales`. File chứa cả khóa nội bộ giữa hai service, được Git bỏ qua; không đưa file này lên GitHub. Mật khẩu trong database chỉ lưu dưới dạng hash. Giữ lại file khi chạy các lần sau; thay nội dung file không tự đổi mật khẩu của tài khoản đã có.
+Lần chạy đầu, script tạo mật khẩu ngẫu nhiên trong `data/demo-accounts.json` cho các tài khoản `admin`, `warehouse`, `sales`. Mở file này trên máy để lấy mật khẩu tương ứng với khóa `Admin`, `Warehouse`, `Sales`. File chứa cả khóa nội bộ giữa hai service, được Git bỏ qua; không đưa file này lên GitHub. Mật khẩu trong database chỉ lưu dưới dạng hash. Giữ lại file khi chạy các lần sau; thay nội dung file không tự đổi mật khẩu của tài khoản đã có. Sau khi đổi mật khẩu trong ứng dụng, mật khẩu trong file này là mật khẩu khởi tạo cũ, không còn dùng để đăng nhập tài khoản đó.
 
 | Tài khoản | Quyền |
 | --- | --- |
@@ -33,6 +33,12 @@ Lần chạy đầu, script tạo mật khẩu ngẫu nhiên trong `data/demo-ac
 | Inventory health | http://localhost:5181/health | Không cung cấp nghiệp vụ REST |
 
 Nếu NuGet treo do đường truyền IPv6/HTTP2, thử thêm biến môi trường `DOTNET_SYSTEM_NET_DISABLEIPV6=1 DOTNET_SYSTEM_NET_HTTP_SOCKETSHTTPHANDLER_HTTP2SUPPORT=false` trước lệnh restore trên macOS/Linux. Chỉ áp dụng hai biến này cho lệnh restore, không export sang lúc chạy ứng dụng vì gRPC cần HTTP/2. Không tắt kiểm tra chứng chỉ TLS.
+
+## Đổi mật khẩu
+
+Sau khi đăng nhập, chọn **Đổi mật khẩu** ở thanh trên cùng. Nhập mật khẩu hiện tại, mật khẩu mới 12–128 ký tự và xác nhận lại. Mật khẩu mới phải khác mật khẩu hiện tại và không chỉ gồm khoảng trắng. Đổi thành công sẽ đăng xuất mọi phiên của tài khoản; đăng nhập lại bằng mật khẩu mới. Giỏ nháp trên trình duyệt được giữ. Năm lần nhập sai mật khẩu hiện tại sẽ khóa thao tác xác thực trong 5 phút.
+
+Mật khẩu mới chỉ lưu dạng hash trong Order DB, không ghi trở lại file bootstrap. Khởi động lại và sao lưu/khôi phục giữ mật khẩu đã đổi. Hãy tự lưu mật khẩu mới an toàn; hiện chưa có chức năng đặt lại mật khẩu khi quên.
 
 ## Phạm vi đã triển khai
 
@@ -61,7 +67,7 @@ python3 scripts/test_bootstrap.py
 node scripts/test_draft.mjs
 ```
 
-Script khởi động hai tiến trình .NET thật trên cổng tạm, dùng gRPC thật và hai database tạm. Bộ kiểm tra hiện định nghĩa 81 ca về nghiệp vụ, cạnh tranh tồn, retry, dữ liệu sau restart, tìm kiếm/lịch sử, đăng nhập/phân quyền, sản phẩm ngừng bán, khóa gRPC, nâng cấp schema, danh tính người thao tác, thống kê và sao lưu/khôi phục cả hai dịch vụ. **81/81 ca đã chạy đạt**; chi tiết kết quả được ghi trong [verification.md](docs/verification.md). Kiểm tra giỏ nháp cần Node.js và không cài thêm thư viện. `test_bootstrap.py` chạy runner trên dữ liệu mới, đăng nhập cả ba vai trò, rồi kiểm tra khởi động lại không tạo trùng dữ liệu. Các kiểm thử dùng thư mục và cổng tạm; dữ liệu demo của bạn không bị thay đổi.
+Script khởi động hai tiến trình .NET thật trên cổng tạm, dùng gRPC thật và hai database tạm. Bộ kiểm tra hiện định nghĩa 99 ca về nghiệp vụ, cạnh tranh tồn, retry, dữ liệu sau restart, tìm kiếm/lịch sử, đăng nhập/phân quyền, sản phẩm ngừng bán, khóa gRPC, nâng cấp schema, danh tính người thao tác, thống kê và sao lưu/khôi phục cả hai dịch vụ. **99/99 ca đã chạy đạt**; chi tiết kết quả được ghi trong [verification.md](docs/verification.md). Kiểm tra giỏ nháp cần Node.js và không cài thêm thư viện. `test_bootstrap.py` chạy runner trên dữ liệu mới, đăng nhập cả ba vai trò, rồi kiểm tra khởi động lại không tạo trùng dữ liệu. Các kiểm thử dùng thư mục và cổng tạm; dữ liệu demo của bạn không bị thay đổi.
 
 ## API
 
@@ -71,6 +77,7 @@ Script khởi động hai tiến trình .NET thật trên cổng tạm, dùng gR
 | POST | `/auth/login` | Đăng nhập bằng username/password |
 | GET | `/auth/me` | Tài khoản và vai trò hiện tại |
 | POST | `/auth/logout` | Thu hồi phiên đăng nhập |
+| POST | `/auth/password` | Đổi mật khẩu tài khoản hiện tại; thu hồi mọi phiên; body currentPassword, newPassword |
 | POST | `/orders` | Admin/Sales tạo đơn; bắt buộc Idempotency-Key |
 | GET | `/orders/{id}` | Chi tiết, người tạo, trạng thái, số lần xử lý và lần thử kế tiếp |
 | GET | `/orders/{id}/events` | Lịch sử tạo và hoàn tất đơn |
@@ -142,4 +149,4 @@ Gói sao lưu chứa hai DB và file thông tin tài khoản, kèm SHA-256 để
 - [Kịch bản demo](docs/demo.md).
 - [Kết quả kiểm chứng](docs/verification.md).
 
-Đây là bản chạy local có đăng nhập/phân quyền. Chưa có giao diện quản trị tài khoản/đổi mật khẩu, TLS giữa service, triển khai Internet, hủy/hoàn đơn hoặc báo cáo/slide hoàn chỉnh. Các hạng mục này cần ưu tiên theo rubric. SQLite được chọn cho bản local; nếu môn học bắt buộc SQL Server/PostgreSQL thì cần chuyển database và kiểm thử lại. Không gọi bản này là hệ thống production hoàn thiện.
+Đây là bản chạy local có đăng nhập/phân quyền. Chưa có giao diện quản trị tài khoản/đặt lại mật khẩu khi quên, TLS giữa service, triển khai Internet, hủy/hoàn đơn hoặc báo cáo/slide hoàn chỉnh. Các hạng mục này cần ưu tiên theo rubric. SQLite được chọn cho bản local; nếu môn học bắt buộc SQL Server/PostgreSQL thì cần chuyển database và kiểm thử lại. Không gọi bản này là hệ thống production hoàn thiện.

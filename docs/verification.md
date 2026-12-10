@@ -1,4 +1,14 @@
-# Kết quả kiểm chứng — cập nhật 06/12/2026
+# Kết quả kiểm chứng — cập nhật 10/12/2026
+
+## Đổi mật khẩu và thu hồi phiên — 10/12/2026
+
+- Build đạt, 0 warning và 0 error; cú pháp JavaScript/Python hợp lệ.
+- Bộ tích hợp **99/99 ca đạt**, gồm 81 ca cũ và 18 ca mới: CSRF, xác thực, đầu vào, chống giả đối tượng, sai mật khẩu hiện tại, thu hồi hai phiên, giữ phiên tài khoản khác, từ chối mật khẩu cũ, đăng nhập bằng mật khẩu mới và lưu hash.
+- Khởi động lại giữ mật khẩu mới; 5 lần sai khóa cả đăng nhập và đổi mật khẩu; hết thời gian khóa dùng lại được.
+- Hai phiên đổi đồng thời: đúng một lần thành công, mật khẩu thắng dùng được; cả ba vai trò tự đổi mật khẩu theo cùng quy tắc.
+- Sao lưu/khôi phục sau khi đổi mật khẩu cả ba tài khoản giữ đúng hash mới, dù file bootstrap còn chứa mật khẩu khởi tạo.
+- Kiểm thử module giỏ nháp đạt. Dữ liệu kiểm thử nằm trong thư mục tạm, không thay mật khẩu dữ liệu demo.
+- Trình duyệt: đăng nhập tài khoản tạm, mở/đóng biểu mẫu; kiểm tra bố cục desktop và viewport 390px, scrollWidth = clientWidth = 390. Luồng thay đổi mật khẩu được kiểm chứng qua API tích hợp; chưa thực hiện gửi biểu mẫu đổi mật khẩu qua trình duyệt.
 
 ## Tuần 2 — hiện thực 05/12, chốt kiểm chứng 06/12/2026
 

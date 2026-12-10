@@ -7,6 +7,8 @@ namespace Stockflow.Orders;
 
 public sealed record StaffUser(string Id, string Username, string Role);
 public sealed record LoginInput(string? Username, string? Password);
+public sealed record PasswordChangeInput(string? CurrentPassword, string? NewPassword);
+public sealed record StaffLogin(StaffUser User, string SessionId);
 public sealed class AuthStore
 {
     private readonly string connectionString;
@@ -46,7 +48,7 @@ public sealed class AuthStore
         foreach (var (name, value) in values) command.Parameters.AddWithValue(name, value);
         return command;
     }
-    public StaffUser? Login(string username, string password)
+    public StaffLogin? Login(string username, string password)
     {
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
         using var select = Command(db, "SELECT Id,Username,PasswordHash,Role,FailedAttempts,LockedUntil FROM StaffUsers WHERE Username=$name", ("$name", username)); select.Transaction = tx;
@@ -64,14 +66,48 @@ public sealed class AuthStore
         failures = success ? 0 : failures + 1;
         using var update = Command(db, "UPDATE StaffUsers SET FailedAttempts=$fail,LockedUntil=$locked WHERE Id=$id",
             ("$id", user.Id), ("$fail", failures), ("$locked", failures >= 5 ? now + 300 : 0L)); update.Transaction = tx; update.ExecuteNonQuery();
-        tx.Commit(); return success ? user : null;
+        // Issue the session under the same write lock as credential verification.
+        // Otherwise a concurrent password change could be followed by an old-password session.
+        var session = success ? CreateSession(db, tx, user) : null;
+        tx.Commit(); return session is null ? null : new(user, session);
     }
-    public string CreateSession(StaffUser user)
+    private static string CreateSession(SqliteConnection db, SqliteTransaction tx, StaffUser user)
     {
         var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)); var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        using var db = Open();
-        using var clean = Command(db, "DELETE FROM StaffSessions WHERE ExpiresAt <= $now", ("$now", now)); clean.ExecuteNonQuery();
-        using var command = Command(db, "INSERT INTO StaffSessions(Id,UserId,ExpiresAt) VALUES($id,$user,$expires)", ("$id", id), ("$user", user.Id), ("$expires", now + 28800)); command.ExecuteNonQuery(); return id;
+        using var clean = Command(db, "DELETE FROM StaffSessions WHERE ExpiresAt <= $now", ("$now", now)); clean.Transaction = tx; clean.ExecuteNonQuery();
+        using var command = Command(db, "INSERT INTO StaffSessions(Id,UserId,ExpiresAt) VALUES($id,$user,$expires)", ("$id", id), ("$user", user.Id), ("$expires", now + 28800)); command.Transaction = tx; command.ExecuteNonQuery(); return id;
+    }
+    public bool ChangePassword(string sessionId, string currentPassword, string newPassword)
+    {
+        using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        using var select = Command(db, """
+            SELECT u.Id,u.Username,u.PasswordHash,u.FailedAttempts,u.LockedUntil
+            FROM StaffSessions s JOIN StaffUsers u ON u.Id=s.UserId
+            WHERE s.Id=$session AND s.ExpiresAt>$now
+            """, ("$session", sessionId), ("$now", now));
+        select.Transaction = tx;
+        string id, username, hash; int failures; long locked;
+        using (var reader = select.ExecuteReader())
+        {
+            if (!reader.Read()) return false;
+            id = reader.GetString(0); username = reader.GetString(1); hash = reader.GetString(2);
+            failures = reader.GetInt32(3); locked = reader.GetInt64(4);
+        }
+        if (locked > now) return false;
+        if (locked != 0) failures = 0;
+        if (hasher.VerifyHashedPassword(username, hash, currentPassword) == PasswordVerificationResult.Failed)
+        {
+            failures++;
+            using var failed = Command(db, "UPDATE StaffUsers SET FailedAttempts=$fail,LockedUntil=$locked WHERE Id=$id",
+                ("$id", id), ("$fail", failures), ("$locked", failures >= 5 ? now + 300 : 0L));
+            failed.Transaction = tx; failed.ExecuteNonQuery(); tx.Commit(); return false;
+        }
+        using var update = Command(db, "UPDATE StaffUsers SET PasswordHash=$hash,FailedAttempts=0,LockedUntil=0 WHERE Id=$id",
+            ("$id", id), ("$hash", hasher.HashPassword(username, newPassword)));
+        update.Transaction = tx; update.ExecuteNonQuery();
+        using var revoke = Command(db, "DELETE FROM StaffSessions WHERE UserId=$id", ("$id", id));
+        revoke.Transaction = tx; revoke.ExecuteNonQuery(); tx.Commit(); return true;
     }
     public StaffUser? Session(string id)
     {

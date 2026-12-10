@@ -78,16 +78,25 @@ app.MapGet("/auth/csrf", (HttpContext ctx, IAntiforgery antiforgery) => Results.
 app.MapPost("/auth/login", async (LoginInput input, HttpContext ctx, AuthStore store) => {
     var username = input.Username?.Trim().ToLowerInvariant() ?? ""; var password = input.Password ?? "";
     if (username.Length is < 1 or > 40 || password.Length is < 1 or > 128) return Results.Problem(statusCode: 401, title: "Sai tài khoản/mật khẩu hoặc tài khoản tạm khóa. Thử lại sau 5 phút nếu nhập sai nhiều lần.");
-    var user = store.Login(username, password);
-    if (user is null) return Results.Problem(statusCode: 401, title: "Sai tài khoản/mật khẩu hoặc tài khoản tạm khóa. Thử lại sau 5 phút nếu nhập sai nhiều lần.");
+    var login = store.Login(username, password);
+    if (login is null) return Results.Problem(statusCode: 401, title: "Sai tài khoản/mật khẩu hoặc tài khoản tạm khóa. Thử lại sau 5 phút nếu nhập sai nhiều lần.");
     var oldSession = ctx.User.FindFirst("session")?.Value; if (oldSession is not null) store.Revoke(oldSession);
-    var session = store.CreateSession(user);
-    await ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, AuthStore.Principal(user, session));
-    return Results.Ok(user);
+    await ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, AuthStore.Principal(login.User, login.SessionId));
+    return Results.Ok(login.User);
 }).AllowAnonymous();
 app.MapGet("/auth/me", (HttpContext ctx) => Results.Ok(new { Id = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value, Username = ctx.User.Identity!.Name, Role = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.Role)!.Value }));
 app.MapPost("/auth/logout", async (HttpContext ctx, AuthStore store) => {
     store.Revoke(ctx.User.FindFirst("session")!.Value); await ctx.SignOutAsync(); return Results.Ok(new { signedOut = true });
+});
+app.MapPost("/auth/password", async (PasswordChangeInput input, HttpContext ctx, AuthStore store) => {
+    if (input.CurrentPassword is null || input.CurrentPassword.Length is < 1 or > 128 ||
+        input.NewPassword is null || input.NewPassword.Length is < 12 or > 128 ||
+        string.IsNullOrWhiteSpace(input.NewPassword) || input.NewPassword == input.CurrentPassword)
+        return Results.Problem(statusCode: 400, title: "Mật khẩu mới cần 12–128 ký tự, không chỉ gồm khoảng trắng và phải khác mật khẩu hiện tại.");
+    if (!store.ChangePassword(ctx.User.FindFirst("session")!.Value, input.CurrentPassword, input.NewPassword))
+        return Results.Problem(statusCode: 400, title: "Mật khẩu hiện tại không đúng hoặc phiên/tài khoản không còn hợp lệ. Nếu nhập sai 5 lần, thử lại sau 5 phút.");
+    await ctx.SignOutAsync();
+    return Results.Ok(new { signedOut = true, message = "Đã đổi mật khẩu và đăng xuất mọi phiên của tài khoản." });
 });
 app.MapGet("/health", () => new { service = "Orders.Service", status = "alive", database = "orders.db" }).AllowAnonymous();
 app.MapGet("/health/ready", async (Inventory.InventoryClient inventory, CancellationToken ct) =>

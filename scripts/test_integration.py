@@ -53,10 +53,10 @@ with tempfile.TemporaryDirectory(prefix='stockflow-test-') as temp:
             try:value=json.loads(raw)
             except ValueError:value=raw.decode()
             return e.code,value
-    def login(role):
-        name=role.lower();clients[name]={'opener':build_opener(HTTPCookieProcessor(CookieJar())),'csrf':''}
+    def login(role,password=None,alias=None):
+        name=alias or role.lower();clients[name]={'opener':build_opener(HTTPCookieProcessor(CookieJar())),'csrf':''}
         clients[name]['csrf']=request('/auth/csrf',client=name)[1]['token']
-        status,user=request('/auth/login','POST',{'username':name,'password':'Test-Only-'+role+'-Password!2026'},client=name)
+        status,user=request('/auth/login','POST',{'username':role.lower(),'password':password or 'Test-Only-'+role+'-Password!2026'},client=name)
         assert status==200,(status,user)
         clients[name]['csrf']=request('/auth/csrf',client=name)[1]['token']
         return user
@@ -295,6 +295,61 @@ with tempfile.TemporaryDirectory(prefix='stockflow-test-') as temp:
         check(restored_order['status']=='Accepted' and stock(offline2['id'])==2 and request(trace_path+'/events')[1]['total']==3,'Restored services complete saved Pending once and retain audit history')
         _,restored_retry=order([(offline2['id'],2)],recovery_key,client='sales')
         check(restored_retry['id']==pending2['id'] and stock(offline2['id'])==2,'Idempotency continues working after full two-service restore')
+        # Password lifecycle uses only temporary accounts/databases, never demo credentials.
+        old_password='Test-Only-Sales-Password!2026'
+        new_password='Changed-Sales-Password!2026'
+        change={'currentPassword':old_password,'newPassword':new_password}
+        check(request('/auth/password','POST',change,client='anon')[0]==401,'Anonymous callers cannot change a password')
+        check(request('/auth/password','POST',change,client='sales',csrf=False)[0]==400,'Password changes require CSRF protection')
+        invalid=[None,'short',' '*12,'x'*129,old_password]
+        check(all(request('/auth/password','POST',{'currentPassword':old_password,'newPassword':v},client='sales')[0]==400 for v in invalid),'Password changes reject missing, short, whitespace, oversized and unchanged passwords')
+        check(request('/auth/password','POST',{**change,'userId':admin['id']},client='sales')[0]==400,'Password target is derived from the session; forged userId is rejected')
+        check(request('/auth/password','POST',{**change,'currentPassword':'incorrect'},client='sales')[0]==400 and request('/auth/me',client='sales')[0]==200,'Incorrect current password does not revoke a valid session or change credentials')
+        login('Sales',alias='sales-second')
+        status,_=request('/auth/password','POST',change,client='sales')
+        check(status==200 and request('/auth/me',client='sales')[0]==401 and request('/auth/me',client='sales-second')[0]==401,'Successful change signs out the current session and a separate session of the same user')
+        check(request('/auth/me',client='admin')[0]==200,'Password change leaves other accounts signed in')
+        clients['anon']['csrf']=request('/auth/csrf',client='anon')[1]['token']
+        check(request('/auth/login','POST',{'username':'sales','password':old_password},client='anon')[0]==401,'Old password no longer authenticates')
+        login('Sales',new_password)
+        check(request('/auth/me',client='sales')[1]['role']=='Sales','New password authenticates with the original role')
+        with sqlite3.connect(service_data/'orders/orders.db') as db:
+            stored=db.execute("SELECT PasswordHash FROM StaffUsers WHERE Username='sales'").fetchone()[0]
+        check(stored.startswith('AQAAAA') and new_password not in stored,'New password is persisted only as an Identity hash')
+        stop('Orders.Service');start('Orders.Service');wait_ready();login('Sales',new_password)
+        check(request('/auth/me',client='sales')[0]==200,'Restart preserves the changed password instead of reapplying bootstrap credentials')
+        login('Warehouse')
+        warehouse_change={'currentPassword':'wrong-current','newPassword':'Changed-Warehouse-Password!2026'}
+        for _ in range(5):
+            assert request('/auth/password','POST',warehouse_change,client='warehouse')[0]==400
+        warehouse_change['currentPassword']='Test-Only-Warehouse-Password!2026'
+        check(request('/auth/password','POST',warehouse_change,client='warehouse')[0]==400,'Five incorrect current passwords temporarily lock further password changes')
+        clients['anon']['csrf']=request('/auth/csrf',client='anon')[1]['token']
+        check(request('/auth/login','POST',{'username':'warehouse','password':warehouse_change['currentPassword']},client='anon')[0]==401,'Password-change failures share the login lockout counter')
+        with sqlite3.connect(service_data/'orders/orders.db') as db:
+            db.execute("UPDATE StaffUsers SET LockedUntil=1 WHERE Username='warehouse'")
+        check(request('/auth/password','POST',warehouse_change,client='warehouse')[0]==200,'Warehouse can change its password after lockout expiry')
+        login('Warehouse',warehouse_change['newPassword'])
+        login('Sales',new_password,alias='sales-race')
+        competing=[('sales','Concurrent-Sales-Password-A!2026'),('sales-race','Concurrent-Sales-Password-B!2026')]
+        def change_concurrently(item):
+            client,password=item
+            return request('/auth/password','POST',{'currentPassword':new_password,'newPassword':password},client=client)[0]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes=list(pool.map(change_concurrently,competing))
+        check(outcomes.count(200)==1 and all(code in (200,400,401) for code in outcomes),'Concurrent password changes succeed exactly once; revoked sessions cannot overwrite the winner')
+        winner=competing[outcomes.index(200)][1];login('Sales',winner)
+        check(request('/auth/me',client='sales')[0]==200,'Winning concurrent password is usable')
+        admin_change={'currentPassword':'Test-Only-Admin-Password!2026','newPassword':'Changed-Admin-Password!2026'}
+        check(request('/auth/password','POST',admin_change,client='admin')[0]==200,'Admin can change its own password with the same rules')
+        changed_bundle=data/'changed-password-backup'
+        subprocess.run(['python3',str(ROOT/'scripts/backup.py'),'create','--data-dir',str(service_data),'--output',str(changed_bundle)],check=True,capture_output=True,timeout=15)
+        changed_restore=data/'changed-password-restore'
+        subprocess.run(['python3',str(ROOT/'scripts/backup.py'),'restore','--backup',str(changed_bundle),'--destination',str(changed_restore)],check=True,capture_output=True,timeout=15)
+        stop('Orders.Service');stop('Inventory.Service');service_data=changed_restore
+        start('Inventory.Service');start('Orders.Service');wait_ready()
+        login('Admin',admin_change['newPassword']);login('Sales',winner);login('Warehouse',warehouse_change['newPassword'])
+        check(all(request('/auth/me',client=role)[0]==200 for role in ('admin','sales','warehouse')),'Backup/restore preserves all changed passwords even when bootstrap credential file contains originals')
         print(f'\nALL {checks} INTEGRATION CHECKS PASSED',flush=True)
     except Exception:
         for path in data.glob('*.log'):

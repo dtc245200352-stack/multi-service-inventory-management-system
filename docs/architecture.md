@@ -41,7 +41,7 @@ Không có transaction phân tán chung cho hai DB. Độ nhất quán là event
 
 ## Ranh giới bản đầu
 
-Hai tiến trình chạy localhost; gRPC HTTP/2 không TLS chỉ dành cho demo local. Có xác thực cookie và phân quyền nhân viên; gRPC yêu cầu khóa nội bộ. Chưa cấu hình HTTPS triển khai công khai. Không đưa database hoặc dữ liệu cá nhân lên GitHub. Nếu triển khai online cần bổ sung quản lý tài khoản/đổi mật khẩu, TLS, quản lý secret, backup và vận hành.
+Hai tiến trình chạy localhost; gRPC HTTP/2 không TLS chỉ dành cho demo local. Có xác thực cookie và phân quyền nhân viên; gRPC yêu cầu khóa nội bộ. Chưa cấu hình HTTPS triển khai công khai. Không đưa database hoặc dữ liệu cá nhân lên GitHub. Nếu triển khai online cần bổ sung quản lý tài khoản/đặt lại mật khẩu khi quên, TLS, quản lý secret, backup và vận hành.
 
 ## Tra cứu và lịch sử (03/12/2026)
 
@@ -89,3 +89,9 @@ Công cụ CLI vận hành ngoài hai service, không thay đổi ranh giới tr
 Bundle có manifest, checksum và quyền thư mục riêng tư. Restore xác minh đủ file, đường dẫn, SHA-256, integrity_check và schema trước khi tạo thư mục mới; không ghi đè một thư mục có sẵn. StaffSessions được xóa trên **bản phục hồi**, không trên DB nguồn; Data Protection keys không được sao chép. Khởi động lại tạo khóa mới, giữ tài khoản/mật khẩu và phục hồi Pending.
 
 Tài liệu gốc: [SQLite Backup API](https://www.sqlite.org/backup.html) và [SQLite transaction locking](https://www.sqlite.org/lang_transaction.html). Các bảo đảm ở trên dựa trên giao thức ghi hiện tại của Stockflow, không phải cơ chế sao lưu tùy ý cho mọi hệ thống phân tán.
+
+## Đổi mật khẩu và cạnh tranh phiên đăng nhập
+
+POST /auth/password yêu cầu phiên hợp lệ và CSRF; đối tượng đổi lấy từ session, không nhận userId từ client. Mật khẩu hiện tại được xác minh bằng PasswordHasher, mật khẩu mới 12–128 ký tự và khác mật khẩu cũ. Cập nhật hash và xóa mọi StaffSessions của tài khoản nằm trong cùng transaction ghi. Kiểm tra lại session bên trong transaction ngăn yêu cầu đang chờ ghi đè kết quả của một lần đổi khác. Xác minh đăng nhập và tạo session cũng dùng cùng transaction, tránh cấp phiên bằng mật khẩu cũ sau khi đổi.
+
+Sai mật khẩu hiện tại dùng chung bộ đếm khóa tạm với đăng nhập (5 lần, 5 phút). Không tự cập nhật file bootstrap: database là nguồn xác thực cho tài khoản đã có. Backup giữ hash hiện tại; restore giữ mật khẩu đã đổi và xóa các phiên cũ.
