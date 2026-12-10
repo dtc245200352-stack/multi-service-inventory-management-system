@@ -1,10 +1,10 @@
 # Kế hoạch 4 tuần — Đề tài 13
 
-Cập nhật 07/12/2026. Hạn nộp người thực hiện cho biết là khoảng 4 tuần nữa; 31/12 là mốc dự kiến, chưa phải hạn chính thức. Kế hoạch này dành riêng cho **quản lý tồn kho đa dịch vụ**.
+Cập nhật 10/12/2026. Hạn nộp người thực hiện cho biết là khoảng 4 tuần nữa; 31/12 là mốc dự kiến, chưa phải hạn chính thức. Kế hoạch này dành riêng cho **quản lý tồn kho đa dịch vụ**.
 
 ## Tuần 1: hoàn thiện chức năng và nền tảng sử dụng (03–09/12)
 
-**Phần hiện thực và kiểm chứng tuần 1 đã hoàn thành sớm trong ngày 03/12.** Chi tiết ở verification.md; phần tuần 2 được triển khai ngày 05/12 và chốt kiểm chứng ngày 06/12. Tuần 3–4 vẫn là kế hoạch chưa hoàn thành.
+**Phần hiện thực và kiểm chứng tuần 1 đã hoàn thành sớm trong ngày 03/12.** Chi tiết ở verification.md; phần tuần 2 được triển khai ngày 05/12 và chốt kiểm chứng ngày 06/12. Tuần 3 đã được đổi phạm vi sang hoàn thiện phần mềm theo yêu cầu ngày 10/12; báo cáo và slide tiếp tục để lại. Tuần 4 chưa hoàn thành.
 
 Các ngày dưới đây là mốc phân bổ công việc, không phải lịch tự chạy. Phần làm sớm được ghi đúng ngày thực tế 03/12, không tạo commit giả theo ngày.
 
@@ -53,17 +53,21 @@ REST tối thiểu đã có: POST /orders, GET /orders/{id}, GET /products. gRPC
 
 Không cần chờ đến ngày 10/12 để làm tuần 2; tiến độ tính theo phần việc đã được kiểm chứng. Báo cáo và slide vẫn ở tuần 3, chưa được tính vào phần hoàn thành này.
 
-## Tuần 3: bộ tài liệu nộp (17–23/12)
+## Tuần 3: hoàn thiện phần mềm (điều chỉnh phạm vi ngày 10/12)
 
-| Ngày | Công việc | Kết quả cần có |
+Người thực hiện yêu cầu tiếp tục phần mềm, **chưa làm báo cáo hoặc slide**. Kế hoạch tài liệu trước đây được hoãn, không tính là đã hoàn thành. Không cần chờ đến các mốc 17–23/12 mới thực hiện.
+
+| Phần việc | Tiêu chí hoàn tất | Trạng thái |
 | --- | --- | --- |
-| 17/12 | Báo cáo: lý do, mục tiêu, phạm vi | Bản mở đầu đúng đề tài mới |
-| 18/12 | Phân tích yêu cầu, vai trò và use case | Mỗi chức năng gắn với tác nhân và điều kiện |
-| 19/12 | Sơ đồ kiến trúc, dữ liệu và trình tự | Thể hiện gRPC và hai database riêng |
-| 20/12 | Viết phần hiện thực, chụp màn hình | API và ảnh khớp code thực tế |
-| 21/12 | Viết kiểm thử, kết quả, hạn chế | Có bằng chứng thực tế; không khẳng định không còn lỗi |
-| 22/12 | Hoàn thiện báo cáo, làm slide | Theo mẫu môn học nếu được cung cấp |
-| 23/12 | Đối chiếu code/báo cáo/slide, đóng gói bản nháp | Bộ nộp đủ thành phần và thống nhất |
+| Đổi mật khẩu | Cả ba vai trò tự đổi; thu hồi phiên; chống ghi đè khi đổi đồng thời | Đã đạt 18 ca mới, tổng 99 ca tích hợp |
+| Kiểm tra cấu hình khởi động | Báo lỗi cổng/file cấu hình/HTTP2; không thay dữ liệu cũ | Đã đạt 5 kiểm thử runner |
+| Xác nhận sẵn sàng | Chỉ báo ready sau khi REST gọi gRPC được; lỗi thì dừng dịch vụ | Đã kiểm tra chạy mới và restart |
+| Kiểm tra tổng hợp bằng một lệnh | Restore/build, giỏ nháp, runner, đóng gói và tích hợp | Đang kiểm chứng |
+| Đóng gói theo tên dự án | ZIP mã nguồn theo commit + SHA-256; không chứa dữ liệu riêng | Đang kiểm chứng |
+| Cài thử gói sạch | Giải nén, restore/build, tạo 2 DB và đăng nhập ba vai trò | Chưa chốt |
+| Commit/push theo chức năng | Tên commit mô tả công việc; mã nguồn trên GitHub khớp local | Đang thực hiện |
+
+Báo cáo, slide, video demo và luyện bảo vệ chưa hoàn thành; không gộp các phần đó vào kết quả phần mềm. Commit mới không đặt tên theo tuần. Kết quả cụ thể ghi trong verification.md.
 
 ## Tuần 4: bảo vệ và dự phòng (24–30/12)
 

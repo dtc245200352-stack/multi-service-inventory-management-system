@@ -1,5 +1,15 @@
 # Kết quả kiểm chứng — cập nhật 10/12/2026
 
+## Quy trình kiểm tra, khởi động và đóng gói — 10/12/2026
+
+- `python3 scripts/verify.py --no-restore`: tất cả bước đạt trong lần chạy 32 giây trên máy hiện tại; đây là thời gian bộ kiểm thử, không phải benchmark hiệu năng hệ thống.
+- Build 0 warning/0 error; kiểm tra cú pháp JS và bộ giỏ nháp đạt.
+- **5/5 kiểm thử runner đạt**: cổng bị chiếm, cổng trùng, HTTP/2 bị tắt, cấu hình hỏng/không hợp lệ, DB cũ thiếu file bootstrap; không thay dữ liệu/file cũ khi báo lỗi.
+- Bootstrap trên dữ liệu mới tạo 3 tài khoản, 6 sản phẩm và 2 DB; khởi động lại giữ nguyên; runner chờ readiness REST → gRPC.
+- **5/5 kiểm thử đóng gói đạt**: loại dữ liệu bị ignore, đối chiếu checksum, chặn source chưa commit, file riêng tư bị track, symlink và không ghi đè gói cũ (một ca kiểm tra cả nội dung và checksum).
+- **99/99 kiểm thử tích hợp đạt lại** qua lệnh kiểm tra chung, gồm phục hồi Pending, cạnh tranh tồn, sao lưu và đổi mật khẩu.
+- Gói chỉ chứa mã nguồn commit, yêu cầu máy nhận có SDK/Python và restore/build; không kèm runtime, DB hoặc mật khẩu demo. Kiểm tra đường dẫn không phải quét bí mật toàn diện trong nội dung file.
+
 ## Đổi mật khẩu và thu hồi phiên — 10/12/2026
 
 - Build đạt, 0 warning và 0 error; cú pháp JavaScript/Python hợp lệ.

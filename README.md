@@ -6,7 +6,7 @@ Repository: [multi-service-inventory-management-system](https://github.com/dtc24
 
 ## Chạy trên máy
 
-Yêu cầu: .NET SDK 10 và Python 3.9 trở lên. Không cần Docker hay thư viện Python bên ngoài.
+Yêu cầu: .NET SDK 10 và Python 3.9 trở lên. Node.js cần cho bộ kiểm thử; Git cần cho công cụ đóng gói. Không cần Docker hay thư viện Python bên ngoài.
 
 ```sh
 dotnet restore Stockflow.slnx --disable-parallel --disable-build-servers -m:1
@@ -14,7 +14,7 @@ dotnet build Stockflow.slnx --no-restore --disable-build-servers -m:1
 python3 scripts/run.py
 ```
 
-Mở **http://localhost:5180**. Nhấn Ctrl+C trong terminal để dừng cả hai service. Lần đầu Inventory tự tạo 6 sản phẩm demo. Các lần sau giữ nguyên dữ liệu.
+Chờ dòng **Stockflow ready** rồi mở **http://localhost:5180**. Runner kiểm tra cổng, file cấu hình và kết nối REST → gRPC trước khi báo sẵn sàng. Nhấn Ctrl+C trong terminal để dừng cả hai service. Lần đầu Inventory tự tạo 6 sản phẩm demo. Các lần sau giữ nguyên dữ liệu.
 
 Lần chạy đầu, script tạo mật khẩu ngẫu nhiên trong `data/demo-accounts.json` cho các tài khoản `admin`, `warehouse`, `sales`. Mở file này trên máy để lấy mật khẩu tương ứng với khóa `Admin`, `Warehouse`, `Sales`. File chứa cả khóa nội bộ giữa hai service, được Git bỏ qua; không đưa file này lên GitHub. Mật khẩu trong database chỉ lưu dưới dạng hash. Giữ lại file khi chạy các lần sau; thay nội dung file không tự đổi mật khẩu của tài khoản đã có. Sau khi đổi mật khẩu trong ứng dụng, mật khẩu trong file này là mật khẩu khởi tạo cũ, không còn dùng để đăng nhập tài khoản đó.
 
@@ -59,7 +59,13 @@ Mật khẩu mới chỉ lưu dạng hash trong Order DB, không ghi trở lại
 
 ## Kiểm thử
 
-Build trước, sau đó chạy:
+Chạy toàn bộ quy trình restore, build và kiểm tra bằng một lệnh:
+
+```sh
+python3 scripts/verify.py
+```
+
+Nếu đã restore thành công, dùng `python3 scripts/verify.py --no-restore`. Quy trình dừng khi có lỗi; kiểm tra trên dữ liệu/cổng tạm. Gồm kiểm thử khởi động, đóng gói, giỏ nháp và tích hợp. Nếu muốn chạy từng bộ, build trước rồi chạy:
 
 ```sh
 python3 scripts/test_integration.py
@@ -112,6 +118,26 @@ HTTP 201: đã tạo đơn có kết quả nghiệp vụ, **phải đọc trư�
 Tra cứu nâng cao: `/orders/search?q=An&status=Accepted&page=1&pageSize=10`. Tìm kiếm chuỗi con không phân biệt hoa/thường (kể cả tiếng Việt), có phân biệt dấu; `%` và `_` được tìm như ký tự thường. Bỏ status để lấy mọi trạng thái. q tối đa 100 ký tự, page từ 1 đến 1.000.000, pageSize từ 1 đến 100; sai giới hạn trả 400. Count và items được đọc từ cùng snapshot trong một request; khi có đơn mới giữa hai lần xem trang, vị trí có thể dịch chuyển vì sử dụng offset pagination.
 
 Hợp đồng đầy đủ: [inventory.proto](src/Inventory.Contracts/Protos/inventory.proto).
+
+## Đóng gói mã nguồn
+
+Sau khi kiểm tra và commit mọi thay đổi:
+
+```sh
+python3 scripts/package_release.py
+```
+
+Gói ZIP và file SHA-256 được tạo trong `artifacts/`, tên theo **dự án và commit**, không theo tuần. Công cụ chỉ xuất source tại HEAD, từ chối working tree chưa sạch, symlink và đường dẫn dữ liệu/khóa/binary sinh ra. Không lấy thư mục `data/`, backup hoặc mật khẩu demo. Đây là kiểm tra đường dẫn, không thay thế việc rà nội dung trước khi công khai.
+
+Giải nén ZIP vào thư mục mới rồi làm theo mục “Chạy trên máy”; cần restore/build, chưa phải bộ cài có sẵn runtime. Đối chiếu checksum trước khi dùng (macOS/Linux: `shasum -a 256 <ten-goi.zip>`). Công cụ không ghi đè gói có sẵn; dùng `--output artifacts/ban-khac` để chọn thư mục mới.
+
+## Xử lý lỗi khởi động
+
+- **Local port … is unavailable**: dừng bản đang chạy hoặc chọn ba cổng khác bằng `--port`, `--grpc-port`, `--health-port`.
+- **HTTP/2 is disabled**: bỏ biến môi trường tắt HTTP/2 dùng riêng cho restore; gRPC cần HTTP/2.
+- **Invalid demo-accounts.json**: khôi phục file cấu hình gốc. Không xóa file này để tạo mật khẩu mới trên DB đã có.
+- **Build output is missing**: chạy restore và build trước.
+- **Services did not become ready**: xem lỗi service phía trên; runner dừng cả hai tiến trình thay vì báo khởi động thành công.
 
 ## Demo riêng và sao lưu/khôi phục
 
