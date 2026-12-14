@@ -9,7 +9,7 @@ public sealed record StaffUser(string Id, string Username, string Role);
 public sealed record LoginInput(string? Username, string? Password);
 public sealed record PasswordChangeInput(string? CurrentPassword, string? NewPassword);
 public sealed record StaffLogin(StaffUser User, string SessionId);
-public sealed class AuthStore
+public sealed partial class AuthStore
 {
     private readonly string connectionString;
     private readonly PasswordHasher<string> hasher = new(Options.Create(new PasswordHasherOptions { IterationCount = 210000 }));
@@ -29,6 +29,8 @@ public sealed class AuthStore
             CREATE INDEX IF NOT EXISTS IX_SessionExpiry ON StaffSessions(ExpiresAt);
             """);
         schema.ExecuteNonQuery();
+        using var status = Command(db, "CREATE TABLE IF NOT EXISTS DisabledStaff(Id TEXT PRIMARY KEY)");
+        status.ExecuteNonQuery();
         foreach (var (username, role) in new[] { ("admin", "Admin"), ("warehouse", "Warehouse"), ("sales", "Sales") })
         {
             using var exists = Command(db, "SELECT COUNT(*) FROM StaffUsers WHERE Username=$name", ("$name", username));
@@ -51,7 +53,7 @@ public sealed class AuthStore
     public StaffLogin? Login(string username, string password)
     {
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
-        using var select = Command(db, "SELECT Id,Username,PasswordHash,Role,FailedAttempts,LockedUntil FROM StaffUsers WHERE Username=$name", ("$name", username)); select.Transaction = tx;
+        using var select = Command(db, "SELECT Id,Username,PasswordHash,Role,FailedAttempts,LockedUntil FROM StaffUsers WHERE Username=$name AND Id NOT IN (SELECT Id FROM DisabledStaff)", ("$name", username)); select.Transaction = tx;
         StaffUser? user = null; string hash = dummyHash; int failures = 0; long locked = 0;
         using (var reader = select.ExecuteReader()) if (reader.Read())
         {
@@ -84,7 +86,7 @@ public sealed class AuthStore
         using var select = Command(db, """
             SELECT u.Id,u.Username,u.PasswordHash,u.FailedAttempts,u.LockedUntil
             FROM StaffSessions s JOIN StaffUsers u ON u.Id=s.UserId
-            WHERE s.Id=$session AND s.ExpiresAt>$now
+            WHERE s.Id=$session AND s.ExpiresAt>$now AND u.Id NOT IN (SELECT Id FROM DisabledStaff)
             """, ("$session", sessionId), ("$now", now));
         select.Transaction = tx;
         string id, username, hash; int failures; long locked;
@@ -112,7 +114,7 @@ public sealed class AuthStore
     public StaffUser? Session(string id)
     {
         using var db = Open(); using var command = Command(db,
-            "SELECT u.Id,u.Username,u.Role FROM StaffSessions s JOIN StaffUsers u ON u.Id=s.UserId WHERE s.Id=$id AND s.ExpiresAt>$now",
+            "SELECT u.Id,u.Username,u.Role FROM StaffSessions s JOIN StaffUsers u ON u.Id=s.UserId WHERE s.Id=$id AND s.ExpiresAt>$now AND u.Id NOT IN (SELECT Id FROM DisabledStaff)",
             ("$id", id), ("$now", DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
         using var reader = command.ExecuteReader(); return reader.Read() ? new(reader.GetString(0), reader.GetString(1), reader.GetString(2)) : null;
     }

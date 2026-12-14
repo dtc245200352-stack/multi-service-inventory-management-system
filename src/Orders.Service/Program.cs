@@ -14,7 +14,7 @@ using Stockflow.Contracts;
 using Stockflow.Orders;
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls($"http://localhost:{builder.Configuration.GetValue("Port", 5180)}");
-builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 32 * 1024);
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 128 * 1024);
 builder.Services.AddProblemDetails();
 var keyDirectory = Path.Combine(Path.GetFullPath(builder.Configuration["DataDirectory"] ?? "data"), "keys");
 Directory.CreateDirectory(keyDirectory);
@@ -36,7 +36,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 });
 builder.Services.AddAuthorization(o => {
     o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
-    o.AddPolicy("Catalog", p => p.RequireRole("Admin"));
+    o.AddPolicy("AdminOnly", p => p.RequireRole("Admin"));
+    o.AddPolicy("Catalog", p => p.RequireRole("Admin", "Warehouse"));
     o.AddPolicy("Stock", p => p.RequireRole("Admin", "Warehouse"));
     o.AddPolicy("Sales", p => p.RequireRole("Admin", "Sales"));
 });
@@ -45,6 +46,8 @@ if (string.IsNullOrWhiteSpace(serviceKey) || serviceKey.Length < 32) throw new I
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
 builder.Services.AddSingleton(GrpcChannel.ForAddress(builder.Configuration["InventoryUrl"] ?? "http://localhost:5182"));
 builder.Services.AddSingleton(sp => new Inventory.InventoryClient(sp.GetRequiredService<GrpcChannel>().Intercept(new ServiceKeyClientInterceptor(serviceKey))));
+builder.Services.AddSingleton<ServiceMonitor>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ServiceMonitor>());
 builder.Services.AddSingleton<OrderStore>(); builder.Services.AddSingleton<OrderProcessor>(); builder.Services.AddHostedService<OrderRecovery>();
 var app = builder.Build(); app.Services.GetRequiredService<OrderStore>(); app.Services.GetRequiredService<AuthStore>();
 app.UseExceptionHandler();
@@ -59,6 +62,7 @@ app.Use(async (ctx, next) =>
         ctx.Response.StatusCode = 403; return;
     }
     try { await next(); }
+    catch (BusinessError e) { await Results.Problem(statusCode: e.Status, title: e.Message).ExecuteAsync(ctx); }
     catch (RpcException ex)
     {
         var status = ex.StatusCode switch { StatusCode.InvalidArgument => 400, StatusCode.NotFound => 404, StatusCode.AlreadyExists or StatusCode.Aborted or StatusCode.FailedPrecondition => 409, _ => 503 };
@@ -117,7 +121,7 @@ app.MapGet("/products/{id:guid}/movements", async (Guid id, int? page, int? page
 });
 app.MapPost("/products", async (ProductInput input, HttpContext context, Inventory.InventoryClient inventory, CancellationToken ct) =>
 {
-    var product = await inventory.CreateProductAsync(new() { Sku = input.Sku ?? "", Name = input.Name ?? "", PriceVnd = input.PriceVnd, InitialStock = input.InitialStock, Actor = ActorFrom(context) }, deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: ct);
+    var product = await inventory.CreateProductAsync(new() { Sku = input.Sku ?? "", Name = input.Name ?? "", PriceVnd = input.PriceVnd, InitialStock = input.InitialStock, CategoryId = input.CategoryId ?? "", Unit = input.Unit ?? "", Image = input.Image ?? "", Actor = ActorFrom(context) }, deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: ct);
     return Results.Created("/products", ProductView(product));
 }).RequireAuthorization("Catalog");
 app.MapPatch("/products/{id:guid}/stock", async (Guid id, AdjustmentInput input, HttpContext context, Inventory.InventoryClient inventory, CancellationToken ct) =>
@@ -126,7 +130,11 @@ app.MapPatch("/products/{id:guid}/stock", async (Guid id, AdjustmentInput input,
     return Results.Ok(ProductView(product));
 }).RequireAuthorization("Stock");
 app.MapPatch("/products/{id:guid}", async (Guid id, EditProductInput input, HttpContext context, Inventory.InventoryClient inventory, CancellationToken ct) => {
-    var product = await inventory.UpdateProductAsync(new() { ProductId = id.ToString(), Name = input.Name ?? "", PriceVnd = input.PriceVnd, IsActive = input.IsActive, ExpectedVersion = input.Version, Actor = ActorFrom(context) }, deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: ct);
+    var update = new ProductUpdate { ProductId = id.ToString(), Name = input.Name ?? "", PriceVnd = input.PriceVnd, IsActive = input.IsActive, ExpectedVersion = input.Version, Actor = ActorFrom(context) };
+    if (input.CategoryId != null) update.CategoryId = input.CategoryId;
+    if (input.Unit != null) update.Unit = input.Unit;
+    if (input.Image != null) update.Image = input.Image;
+    var product = await inventory.UpdateProductAsync(update, deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: ct);
     return Results.Ok(ProductView(product));
 }).RequireAuthorization("Catalog");
 app.MapPost("/orders", async (CreateOrder input, HttpContext context, OrderStore store, OrderProcessor processor) =>
@@ -138,10 +146,12 @@ app.MapPost("/orders", async (CreateOrder input, HttpContext context, OrderStore
         return Results.Problem(statusCode: 400, title: "Cần Idempotency-Key từ 8–100 ký tự chữ, số, dấu - hoặc _.");
     var items = input.Items.Select(i => new OrderItem(Guid.Parse(i.ProductId).ToString(), i.Quantity)).OrderBy(i => i.ProductId, StringComparer.Ordinal).ToList();
     if (items.Select(i => i.ProductId).Distinct().Count() != items.Count) return Results.Problem(statusCode: 400, title: "Không được lặp sản phẩm trong một đơn.");
-    var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { customer, items }))));
+    var customerId = input.CustomerId ?? "";
+    var canonical = customerId == "" ? JsonSerializer.Serialize(new { customer, items }) : JsonSerializer.Serialize(new { customer, items, customerId });
+    var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     // Scope idempotency to the authenticated staff account.
     key = ctxUserId(context) + ":" + key;
-    var result = store.Create(key, hash, customer, items, ctxUserId(context), context.User.Identity!.Name!);
+    var result = store.Create(key, hash, customer, items, ctxUserId(context), context.User.Identity!.Name!, customerId);
     if (result.Conflict) return Results.Problem(statusCode: 409, title: "Idempotency-Key đã được dùng cho nội dung khác.");
     await processor.Process(result.Id, context.RequestAborted);
     var order = store.Get(result.Id)!;
@@ -153,7 +163,7 @@ app.MapGet("/orders/search", (string? q, string? status, int? page, int? pageSiz
 {
     var query = q?.Trim() ?? ""; var state = status?.Trim() ?? "";
     var number = page ?? 1; var size = pageSize ?? 10;
-    if (query.Length > 100 || state is not ("" or "Pending" or "Accepted" or "Rejected") || number is < 1 or > 1000000 || size is < 1 or > 100)
+    if (query.Length > 100 || state is not ("" or "Pending" or "Accepted" or "Rejected" or "Cancelling" or "Cancelled") || number is < 1 or > 1000000 || size is < 1 or > 100)
         return Results.Problem(statusCode: 400, title: "Bộ lọc không hợp lệ. Từ khóa tối đa 100 ký tự; trang 1–1000000, kích thước 1–100.");
     return Results.Ok(store.Search(query, state, number, size));
 });
@@ -167,16 +177,17 @@ app.MapGet("/dashboard", async (OrderStore store, Inventory.InventoryClient inve
     var orders = store.Summary();
     try {
         var summary = await inventory.GetSummaryAsync(new(), deadline: DateTime.UtcNow.AddSeconds(2), cancellationToken: ct);
-        return Results.Ok(new { Orders = orders, InventoryAvailable = true, Inventory = (object)new { summary.Products, summary.ActiveProducts, summary.StockUnits, summary.LowStock, summary.OutOfStock, summary.GeneratedAt, Attention = summary.Attention.Select(ProductView) } });
+        return Results.Ok(new { Orders = orders, InventoryAvailable = true, Inventory = (object)new { summary.Products, summary.ActiveProducts, summary.StockUnits, summary.LowStock, summary.OutOfStock, summary.GeneratedAt, Settings = new { summary.Settings.Name, summary.Settings.Low, summary.Settings.High }, Attention = summary.Attention.Select(ProductView) } });
     } catch (RpcException) when (!ct.IsCancellationRequested) {
         return Results.Ok(new { Orders = orders, InventoryAvailable = false, Inventory = (object?)null });
     }
 });
 app.MapGet("/orders", (OrderStore store) => Results.Ok(store.List()));
+app.MapOperations();
 app.Run();
-static object ProductView(Product p) => new { p.Id, p.Sku, p.Name, p.PriceVnd, p.Stock, p.Version, p.IsActive };
+static object ProductView(Product p) => new { p.Id, p.Sku, p.Name, p.PriceVnd, p.Stock, p.Version, p.IsActive, p.CategoryId, p.Unit, p.HasImage };
 static Actor ActorFrom(HttpContext ctx) => new() { Id = ctxUserId(ctx), Name = ctx.User.Identity!.Name! };
 static string ctxUserId(HttpContext ctx) => ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value;
-public sealed record EditProductInput(string? Name, long PriceVnd, bool IsActive, long Version);
-public sealed record ProductInput(string? Sku, string? Name, long PriceVnd, int InitialStock);
+public sealed record EditProductInput(string? Name, long PriceVnd, bool IsActive, long Version, string? CategoryId = null, string? Unit = null, string? Image = null);
+public sealed record ProductInput(string? Sku, string? Name, long PriceVnd, int InitialStock, string? CategoryId = null, string? Unit = null, string? Image = null);
 public sealed record AdjustmentInput(int Delta, long Version, string? Reason);

@@ -178,7 +178,7 @@ with tempfile.TemporaryDirectory(prefix='stockflow-test-') as temp:
         week=create_product('WEEK-ONE',12)
         product_path='/products/'+week['id']
         edit={'name':'Tên mới tuần một','priceVnd':20000,'isActive':True,'version':week['version']}
-        check(request('/products','POST',{'sku':'FORGED','name':'Unauthorized','priceVnd':1,'initialStock':0},client='sales')[0]==403 and request(product_path,'PATCH',edit,client='warehouse')[0]==403,'Sales and Warehouse cannot create or edit catalog via direct API')
+        check(request('/products','POST',{'sku':'FORGED','name':'Unauthorized','priceVnd':1,'initialStock':0},client='sales')[0]==403 and request(product_path,'PATCH',edit,client='sales')[0]==403,'Sales cannot create or edit the catalog via direct API')
         adjust={'delta':1,'version':week['version'],'reason':'Kiểm thử quyền kho'}
         check(request(product_path+'/stock','PATCH',adjust,client='sales')[0]==403,'Sales cannot bypass stock permissions with direct HTTP calls')
         status,changed=request(product_path+'/stock','PATCH',adjust,client='warehouse')
@@ -350,6 +350,74 @@ with tempfile.TemporaryDirectory(prefix='stockflow-test-') as temp:
         start('Inventory.Service');start('Orders.Service');wait_ready()
         login('Admin',admin_change['newPassword']);login('Sales',winner);login('Warehouse',warehouse_change['newPassword'])
         check(all(request('/auth/me',client=role)[0]==200 for role in ('admin','sales','warehouse')),'Backup/restore preserves all changed passwords even when bootstrap credential file contains originals')
+        # Exercise operations on restored data, including account/session isolation.
+        def op(path,body,client='admin',method='POST'):
+            return request(path,method,body,client=client)
+        check(all(request('/'+route,client='sales')[0]==403 for route in ('staff','services','activity','warehouse/ledger')) and request('/customers',client='warehouse')[0]==403,'Restricted pages are also protected by API policies')
+        check(request('/services')[1]['inventoryMs'] is not None,'Status checks read the inventory database over gRPC')
+        status,category=op('/directory',{'kind':'category','name':'Thiết bị thử'},'warehouse')
+        assert status==200
+        status,supplier=op('/directory',{'kind':'supplier','name':'Nhà cung cấp thử','contact':'12345'})
+        check(status==200 and all(x['kind']=='category' for x in request('/directory',client='sales')[1]['entries']),'Warehouse manages categories and Sales cannot see supplier contacts')
+        status,managed=op('/products',{'sku':'OPS-01','name':'Kiểm thử kho','priceVnd':1234,'initialStock':3,'unit':'Hộp','categoryId':category['id']},'warehouse')
+        check(status==201 and managed['unit']=='Hộp' and managed['categoryId']==category['id'],'Warehouse creates categorized products with a unit')
+        editing_body={'name':'Kho A','version':managed['version'],'priceVnd':1234,'isActive':True}
+        status,managed=op('/products/'+managed['id'],editing_body,'warehouse','PATCH')
+        check(status==200 and managed['name']=='Kho A' and managed['unit']=='Hộp','Warehouse updates product without dropping metadata')
+        other=create_product('OPS-02',1)
+        def line(prod,n,cost=0):
+            return {'productId':prod['id'],'quantity':n,'version':prod['version'],'unitCost':cost}
+        def doc(kind,lines,sid=''):
+            return {'id':str(uuid.uuid4()),'kind':kind,'lines':lines,'reason':'Phiếu thử','supplierId':sid}
+        endpoint='/warehouse/documents'
+        invalid=doc('out',[line(managed,2),line(other,2)])
+        check(op(endpoint,invalid)[0]==409 and stock(managed['id'])==3 and stock(other['id'])==1,'Insufficient second line rolls back the entire manual issue')
+        receipt=doc('in',[line(managed,5,550),line(other,1,400)],supplier['id'])
+        check(op(endpoint,receipt,'sales')[0]==403 and op(endpoint,receipt,'warehouse')[0]==200 and stock(managed['id'])==8,'Warehouse posts multi-line supplier receipt')
+        check(op(endpoint,receipt,'warehouse')[1]['replayed'] and op(endpoint,{**receipt,'reason':'Nội dung khác'},'warehouse')[0]==409 and stock(managed['id'])==8,'A receipt can be retried exactly once per document ID and body')
+        check(op(endpoint,doc('count',[line(managed,0)]))[0]==409,'A stale count cannot overwrite newer inventory')
+        def current(prod):return next(x for x in products() if x['id']==prod['id'])
+        check(op(endpoint,doc('count',[line(current(managed),4)]))[0]==200 and stock(managed['id'])==4,'Stocktake applies the difference, not the absolute value as a delta')
+        check(op(endpoint,doc('out',[line(current(managed),1)]))[0]==200 and stock(managed['id'])==3,'Manual issue deducts the exact quantity')
+        ledger=request('/warehouse/ledger')[1]
+        check(any(r['supplierId']==supplier['id'] and r['unitCost']==550 and r['before']==3 and r['after']==8 for r in ledger),'Ledger retains supplier, purchase cost and stock snapshots')
+        settings={'name':'Kho thử','low':3,'high':25}
+        check(op('/settings',settings,'sales','PATCH')[0]==403 and op('/settings',settings,'admin','PATCH')[0]==200 and request('/dashboard')[1]['inventory']['settings']==settings,'Only administrators change store name and alert thresholds')
+        status,customer=op('/customers',{'name':'An Nguyễn','phone':'0123'},'sales')
+        assert status==200
+        body={'customerName':'An Nguyễn','customerId':customer['id'],'items':[{'productId':managed['id'],'quantity':2},{'productId':other['id'],'quantity':1}]}
+        order_key=str(uuid.uuid4())
+        status,placed=request('/orders','POST',body,order_key,client='sales')
+        placed=terminal(placed['id'])
+        check(placed['status']=='Accepted' and stock(managed['id'])==1 and request('/customers/'+customer['id']+'/orders')[1][0]['id']==placed['id'],'Customer history links to the real order by ID')
+        cancel_path='/orders/'+placed['id']+'/cancel'
+        reason={'reason':'Khách đổi ý'}
+        check(op(cancel_path,reason,'warehouse')[0]==403 and op('/orders/'+rejected['id']+'/cancel',reason)[0]==409,'Warehouse cannot cancel and rejected orders cannot be refunded')
+        stop('Inventory.Service')
+        check(op(cancel_path,reason,'sales')[0]==202 and request('/orders/'+placed['id'])[1]['status']=='Cancelling' and request('/services')[1]['grpcMs'] is None,'Disconnected cancellation stays recoverable and status reports loss of gRPC')
+        stop('Orders.Service');start('Inventory.Service');start('Orders.Service');wait_ready()
+        deadline=time.monotonic()+20
+        while time.monotonic()<deadline and request('/orders/'+placed['id'])[1]['status']!='Cancelled':time.sleep(.25)
+        check(request('/orders/'+placed['id'])[1]['status']=='Cancelled' and stock(managed['id'])==3 and stock(other['id'])==2,'Restart completes the full refund on both lines')
+        with sqlite3.connect(service_data/'orders/orders.db') as db:
+            db.execute("UPDATE Cancellations SET Status='Cancelling' WHERE OrderId=?",(placed['id'],))
+            db.execute("DELETE FROM OrderEvents WHERE OrderId=? AND Status='Cancelled'",(placed['id'],))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            responses=list(pool.map(lambda _:op(cancel_path,reason)[0],range(4)))
+        check(all(code in (200,202) for code in responses) and stock(managed['id'])==3 and sum(r['kind']=='return' and r['orderId']==placed['id'] for r in request('/warehouse/ledger')[1])==2,'Concurrent retries after a committed refund never return units twice')
+        check(request('/orders','POST',body,order_key,client='sales')[1]['status']=='Cancelled' and request('/orders/search?status=Cancelled')[1]['total']==1 and request('/dashboard')[1]['orders']['cancelled']==1,'Search, dashboard and duplicate submission reflect cancellation')
+        staff={'username':'demo-staff','role':'Sales','password':'Temporary-Staff-Only-123','enabled':True}
+        check(op('/staff',staff,'warehouse')[0]==403 and op('/staff',staff,method='POST')[0]==200 and op('/staff',staff)[0]==409,'Only Admin creates employees and duplicate usernames are rejected')
+        employee=next(u for u in request('/staff')[1] if u['username']=='demo-staff')
+        target='/staff/'+employee['id']
+        login('demo-staff',staff['password'])
+        check(op(target,{'role':'Warehouse','enabled':False},method='PATCH')[0]==200 and request('/auth/me',client='demo-staff')[0]==401,'Disabling staff revokes the existing session')
+        clients['anon']['csrf']=request('/auth/csrf',client='anon')[1]['token']
+        check(request('/auth/login','POST',{'username':'demo-staff','password':staff['password']},client='anon')[0]==401,'Disabled staff cannot log in')
+        reset='Staff-Changed-Test-2026'
+        assert op(target,{'role':'Warehouse','enabled':True,'password':reset},method='PATCH')[0]==200
+        check(login('demo-staff',reset)['role']=='Warehouse' and op('/staff/'+admin['id'],{'role':'Sales','enabled':False},method='PATCH')[0]==409,'Reset and role change work, administrator cannot remove own access')
+        check(any('demo-staff' in r['description'] for r in request('/activity')[1]['items']) and reset not in json.dumps(request('/activity')[1]),'Activity records the staff action without the password')
         print(f'\nALL {checks} INTEGRATION CHECKS PASSED',flush=True)
     except Exception:
         for path in data.glob('*.log'):

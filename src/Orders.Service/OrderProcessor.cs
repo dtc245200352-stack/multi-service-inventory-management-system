@@ -4,6 +4,22 @@ namespace Stockflow.Orders;
 
 public sealed class OrderProcessor(OrderStore store, Inventory.InventoryClient inventory, ILogger<OrderProcessor> logger)
 {
+    public async Task Refund(string id, CancellationToken ct)
+    {
+        var request = store.GetReturn(id);
+        if (request == null) return;
+        try
+        {
+            await inventory.ReturnOrderAsync(request, deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: ct);
+            store.CloseReturn(request);
+        }
+        catch (RpcException ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning("Chưa hoàn kho cho đơn {OrderId}: {Code}", id, ex.StatusCode);
+            store.DeferReturn(id, ex.StatusCode == StatusCode.FailedPrecondition ? ex.Status.Detail : "Đang chờ kho xác nhận hoàn hàng.");
+        }
+    }
+
     public async Task Process(string id, CancellationToken ct)
     {
         var order = store.Get(id); if (order is null || order.Status != "Pending") return;
@@ -31,7 +47,7 @@ public sealed class OrderRecovery(OrderStore store, OrderProcessor processor, IL
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            try { foreach (var id in store.Pending()) await processor.Process(id, stoppingToken); }
+            try { foreach (var id in store.ReturnsDue()) await processor.Refund(id, stoppingToken); foreach (var id in store.Pending()) await processor.Process(id, stoppingToken); }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested) { logger.LogWarning("Recovery will retry after {Error}", ex.GetType().Name); }
             await Task.Delay(1000, stoppingToken);
         }
