@@ -9,7 +9,7 @@
 7. Mở chi tiết đơn, giải thích trạng thái và giá được chốt tại thời điểm xử lý. Trong danh sách đơn, tìm tên khách/mã đơn, lọc Accepted/Rejected rồi xóa lọc.
 8. Tại sản phẩm, bấm Lịch sử: đối chiếu tồn ban đầu, nhập thêm và trừ theo đơn. Bấm mã đơn trên dòng trừ kho để mở chi tiết.
 9. Sửa tên/giá sản phẩm rồi mở lại đơn cũ: tên/giá trên đơn vẫn giữ nguyên. Ngừng bán sản phẩm: không thêm vào giỏ mới; mở bán lại để tiếp tục demo.
-10. Đăng xuất rồi vào `sales`: được tạo đơn nhưng không có nút sửa danh mục/điều chỉnh kho. Vào `warehouse`: được điều chỉnh kho, không tạo đơn. API cũng kiểm tra các quyền này.
+10. Đăng xuất rồi vào `sales`: được tạo đơn nhưng không có nút sửa danh mục/điều chỉnh kho. Vào `warehouse` để quản lý sản phẩm và kho, không tạo đơn. API cũng kiểm tra các quyền này.
 11. Chạy `python3 scripts/test_integration.py` để trình bày kiểm chứng đồng thời, retry và khởi động lại. Script dùng dữ liệu tạm độc lập, không thay đổi kho demo.
 
 ## Các điểm cần hiểu khi bảo vệ

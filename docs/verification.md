@@ -1,4 +1,11 @@
-# Kết quả kiểm chứng — cập nhật 10/12/2026
+# Kết quả kiểm chứng — cập nhật 14/12/2026
+
+## Kiểm tra kho, bán hàng và quản trị — 14/12/2026
+
+- `python3 scripts/verify.py --no-restore` đạt toàn bộ các bước, bao gồm 123 ca tích hợp, kiểm tra giỏ nháp, khởi động lại, sao lưu và đóng gói.
+- Trên dữ liệu tạm, ngắt Inventory khi đang hủy đơn rồi khởi động lại cả hai dịch vụ. Đơn chuyển sang Cancelled, hàng được hoàn đúng một lần kể cả khi thử lại đồng thời.
+- Trình duyệt hiển thị 19 trang cho Admin, 13 cho Warehouse, 8 cho Sales. Phiếu nhập hai mặt hàng tăng tổng tồn từ 125 lên 129. Kiểm tra tạo đơn và hủy đơn trên bộ dữ liệu này.
+- Kiểm thử hàm tạo tệp Excel kiểm tra CRC, XML, giá trị số và văn bản đặc biệt. Chưa xác nhận thao tác mở tệp đã tải trong ứng dụng Excel.
 
 ## Diễn tập và kiểm tra bàn giao — 10/12/2026
 

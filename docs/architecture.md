@@ -41,7 +41,7 @@ Không có transaction phân tán chung cho hai DB. Độ nhất quán là event
 
 ## Ranh giới bản đầu
 
-Hai tiến trình chạy localhost; gRPC HTTP/2 không TLS chỉ dành cho demo local. Có xác thực cookie và phân quyền nhân viên; gRPC yêu cầu khóa nội bộ. Chưa cấu hình HTTPS triển khai công khai. Không đưa database hoặc dữ liệu cá nhân lên GitHub. Nếu triển khai online cần bổ sung quản lý tài khoản/đặt lại mật khẩu khi quên, TLS, quản lý secret, backup và vận hành.
+Hai tiến trình chạy localhost; gRPC HTTP/2 không TLS chỉ dành cho demo local. Có xác thực cookie và phân quyền nhân viên; gRPC yêu cầu khóa nội bộ. Chưa cấu hình HTTPS triển khai công khai. Không đưa database hoặc dữ liệu cá nhân lên GitHub. Nếu triển khai online cần bổ sung quy trình khôi phục tài khoản quản trị cuối cùng, TLS, quản lý secret, backup và vận hành.
 
 ## Tra cứu và lịch sử (03/12/2026)
 
@@ -55,9 +55,9 @@ Order DB bổ sung StaffUsers (Id, Username, PasswordHash, Role, FailedAttempts,
 
 Phiên có thời hạn 8 giờ; mỗi request kiểm tra phiên và vai trò hiện hành trong database. Đăng xuất xóa phiên phía server nên bản sao cookie cũ cũng bị từ chối. Sau 5 lần sai mật khẩu, tài khoản bị khóa 5 phút. Cookie HttpOnly, SameSite=Strict; thao tác ghi kiểm tra CSRF token. Bản demo localhost dùng HTTP nên chưa có bảo mật đường truyền như HTTPS.
 
-- Admin: quản lý danh mục, kho và tạo đơn.
-- Warehouse: điều chỉnh kho; không sửa danh mục, không tạo đơn.
-- Sales: tạo đơn; không sửa danh mục hoặc tồn kho.
+- Admin quản lý toàn bộ nghiệp vụ, nhân viên và cài đặt.
+- Warehouse quản lý sản phẩm, danh mục, nhà cung cấp và chứng từ kho, chỉ đọc đơn.
+- Sales quản lý khách và đơn, không sửa danh mục hoặc tồn kho.
 - Cả ba vai trò đọc sản phẩm, đơn và lịch sử của cửa hàng; đây không phải cổng khách hàng với dữ liệu riêng từng khách.
 
 Inventory interceptor yêu cầu x-stockflow-key, so sánh khóa theo thời gian cố định. Khóa chỉ nằm trong cấu hình của hai service; không truyền xuống JavaScript. Đây là xác thực nội bộ cho demo local, chưa phải mTLS hay quản lý secret trong môi trường triển khai.
@@ -80,7 +80,7 @@ Order DB giữ CreatedById/CreatedByName ngay khi tạo Pending. Worker đọc l
 
 Inventory schema nâng lên 3, Order schema lên 2. Các bản ghi cũ giữ actor rỗng và giao diện ghi “Không ghi nhận (dữ liệu cũ)”; không suy đoán ai đã thực hiện. Không có API sửa/xóa lịch sử. Đây là nhật ký ứng dụng, chưa phải kho audit chống sửa bởi người có quyền truy cập file DB.
 
-GET /dashboard đọc thống kê trạng thái từ Order DB và gọi gRPC GetSummary cho Inventory. Tổng lượng tồn gồm mọi sản phẩm; lowStock chỉ tính IsActive=1 và tồn 1–10, outOfStock chỉ tính IsActive=1 và tồn 0. Danh sách cần chú ý lấy tối đa 10 dòng theo Stock, Sku. Mỗi service trả thời điểm cập nhật riêng; không tuyên bố snapshot phân tán chung. Khi gRPC lỗi, endpoint trả 200 với inventoryAvailable=false, inventory=null và số liệu đơn còn dùng được; UI hiển thị dấu gạch cho số liệu kho thay vì giả định bằng 0.
+GET /dashboard đọc thống kê trạng thái từ Order DB và gọi gRPC GetSummary cho Inventory. Tổng lượng tồn gồm mọi sản phẩm; lowStock chỉ tính IsActive=1 và tồn từ 1 đến ngưỡng thấp đã lưu (mặc định 10), outOfStock chỉ tính IsActive=1 và tồn 0. Danh sách cần chú ý lấy tối đa 10 dòng theo Stock, Sku. Mỗi service trả thời điểm cập nhật riêng; không tuyên bố snapshot phân tán chung. Khi gRPC lỗi, endpoint trả 200 với inventoryAvailable=false, inventory=null và số liệu đơn còn dùng được; UI hiển thị dấu gạch cho số liệu kho thay vì giả định bằng 0.
 
 ## Sao lưu và phục hồi
 
@@ -95,3 +95,15 @@ Tài liệu gốc: [SQLite Backup API](https://www.sqlite.org/backup.html) và [
 POST /auth/password yêu cầu phiên hợp lệ và CSRF; đối tượng đổi lấy từ session, không nhận userId từ client. Mật khẩu hiện tại được xác minh bằng PasswordHasher, mật khẩu mới 12–128 ký tự và khác mật khẩu cũ. Cập nhật hash và xóa mọi StaffSessions của tài khoản nằm trong cùng transaction ghi. Kiểm tra lại session bên trong transaction ngăn yêu cầu đang chờ ghi đè kết quả của một lần đổi khác. Xác minh đăng nhập và tạo session cũng dùng cùng transaction, tránh cấp phiên bằng mật khẩu cũ sau khi đổi.
 
 Sai mật khẩu hiện tại dùng chung bộ đếm khóa tạm với đăng nhập (5 lần, 5 phút). Không tự cập nhật file bootstrap: database là nguồn xác thực cho tài khoản đã có. Backup giữ hash hiện tại; restore giữ mật khẩu đã đổi và xóa các phiên cũ.
+
+## Phiếu kho và đối chiếu
+
+Inventory lưu danh mục, ảnh sản phẩm, đơn vị tính, nhà cung cấp và ngưỡng cảnh báo. Mỗi phiếu có một UUID và 1–50 sản phẩm khác nhau. PostDocument kiểm tra phiên bản, ghi tất cả dòng và biến động trong một giao dịch. Gửi lại cùng phiếu trả về biên nhận cũ. Đổi nội dung khi dùng lại UUID bị từ chối. Kiểm kê nhận số đếm thực tế, chỉ ghi tăng hoặc giảm bằng phần chênh lệch. Phiếu xuất riêng dành cho hàng xuất ngoài đơn bán.
+
+Trình duyệt tổng hợp sổ từ đầu kỳ theo ngày địa phương. Tồn đầu bằng tồn hiện tại trừ tổng biến động từ đầu kỳ. Tồn cuối loại trừ biến động kể từ 0 giờ ngày kế tiếp ngày kết thúc. Sản phẩm đổi phiên bản trong lúc đọc sổ sẽ khiến giao diện yêu cầu tải lại. Các khoản tăng gồm cả khởi tạo, hoàn hàng và điều chỉnh tăng. Giá trị tồn ở trang Tồn kho dùng giá bán niêm yết, không dùng làm giá vốn kế toán.
+
+## Hủy đơn và hoàn kho
+
+Order Service lưu yêu cầu hủy và người thao tác ở trạng thái Cancelling trước khi gọi ReturnOrder qua gRPC. Inventory dùng biên nhận trừ hàng gốc để hoàn toàn bộ số lượng. Khóa duy nhất theo mã đơn và giao dịch ghi biến động cùng biên nhận hoàn ngăn việc cộng trùng. Khi xác nhận thành công, Order chuyển sang Cancelled. Nếu mất phản hồi, tiến trình nền tiếp tục từ bản ghi đang chờ. OrderViewData kết hợp đơn và trạng thái hủy để giữ lịch sử gốc. Thống kê theo ngày tạo dùng trạng thái hiện tại của đơn.
+
+Trạng thái dịch vụ lấy mẫu mỗi 15 giây và khi quản trị viên yêu cầu. Lịch sử gồm tối đa 50 thay đổi kể từ khi tiến trình khởi động. Thời gian đo Inventory DB bao gồm lượt gọi gRPC. Khi mất kết nối, hệ thống chưa thể xác định trạng thái DB từ xa.

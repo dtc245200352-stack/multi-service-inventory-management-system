@@ -2,7 +2,20 @@
 
 Dự án độc lập cho đề tài **Order Service gọi Inventory Service qua gRPC**, mỗi service sở hữu database riêng. Ứng dụng Stockflow có giao diện tiếng Việt, đăng nhập và phân quyền nhân viên; quản lý sản phẩm, điều chỉnh tồn và đặt/tra cứu đơn hàng.
 
-Repository: [multi-service-inventory-management-system](https://github.com/dtc245200352-stack/multi-service-inventory-management-system). Phiên bản: **v0.3.0** — có đổi mật khẩu, kiểm tra khởi động, đóng gói mã nguồn và diễn tập khôi phục.
+[Mã nguồn trên GitHub](https://github.com/dtc245200352-stack/multi-service-inventory-management-system)
+
+## Các màn hình theo nghiệp vụ
+
+| Nhóm | Trang |
+| --- | --- |
+| Điều hành | Tổng quan, Cảnh báo tồn kho |
+| Quản lý hàng hóa | Sản phẩm, Danh mục sản phẩm, Nhà cung cấp |
+| Quản lý kho | Tồn kho, Nhập kho, Xuất kho, Kiểm kê kho, Lịch sử biến động |
+| Quản lý bán hàng | Tạo đơn hàng, Danh sách đơn hàng, Khách hàng |
+| Thống kê | Nhập – xuất – tồn, Thống kê đơn hàng. Cả hai có lọc theo ngày và xuất Excel |
+| Hệ thống | Quản lý nhân viên, Nhật ký hoạt động, Trạng thái dịch vụ, Cài đặt |
+
+Chọn tên nhóm để thu gọn hoặc mở rộng. Trên màn hình nhỏ, dùng nút Menu. Danh sách hiển thị tùy quyền của tài khoản.
 
 ## Chạy trên máy
 
@@ -20,9 +33,9 @@ Lần chạy đầu, script tạo mật khẩu ngẫu nhiên trong `data/demo-ac
 
 | Tài khoản | Quyền |
 | --- | --- |
-| admin | Xem dữ liệu, tạo/sửa/ngừng bán sản phẩm, điều chỉnh kho, tạo đơn |
-| warehouse | Xem dữ liệu, điều chỉnh kho |
-| sales | Xem dữ liệu, tạo đơn |
+| admin | Toàn bộ nghiệp vụ và 4 trang quản trị hệ thống |
+| warehouse | Quản lý hàng hóa và kho, xem đơn hàng và thống kê |
+| sales | Tra cứu hàng hóa, tồn và cảnh báo, quản lý khách, tạo và hủy đơn, thống kê đơn hàng |
 
 Đây là các tài khoản nhân viên của cùng một cửa hàng: cả ba vai trò đều được tra cứu đơn và lịch sử kho. Phân quyền được thực thi ở API, bên cạnh việc ẩn nút không phù hợp trên giao diện.
 
@@ -38,7 +51,7 @@ Nếu NuGet treo do đường truyền IPv6/HTTP2, thử thêm biến môi trư�
 
 Sau khi đăng nhập, chọn **Đổi mật khẩu** ở thanh trên cùng. Nhập mật khẩu hiện tại, mật khẩu mới 12–128 ký tự và xác nhận lại. Mật khẩu mới phải khác mật khẩu hiện tại và không chỉ gồm khoảng trắng. Đổi thành công sẽ đăng xuất mọi phiên của tài khoản; đăng nhập lại bằng mật khẩu mới. Giỏ nháp trên trình duyệt được giữ. Năm lần nhập sai mật khẩu hiện tại sẽ khóa thao tác xác thực trong 5 phút.
 
-Mật khẩu mới chỉ lưu dạng hash trong Order DB, không ghi trở lại file bootstrap. Khởi động lại và sao lưu/khôi phục giữ mật khẩu đã đổi. Hãy tự lưu mật khẩu mới an toàn; hiện chưa có chức năng đặt lại mật khẩu khi quên.
+Mật khẩu mới chỉ lưu dạng hash trong Order DB, không ghi trở lại file bootstrap. Khởi động lại và sao lưu/khôi phục giữ mật khẩu đã đổi. Hãy tự lưu mật khẩu mới an toàn; quản trị viên khác có thể đặt lại mật khẩu trong **Quản lý nhân viên**. Thao tác này thu hồi phiên hiện có.
 
 ## Phạm vi đã triển khai
 
@@ -52,7 +65,7 @@ Mật khẩu mới chỉ lưu dạng hash trong Order DB, không ghi trở lại
 - Client tạo đơn một hoặc nhiều sản phẩm.
 - Order Service dùng gRPC `CheckStock` và `DeductStock` với deadline.
 - Trừ toàn bộ đơn trong một transaction; thiếu bất kỳ sản phẩm nào thì không trừ dòng nào.
-- Trạng thái `Pending`, `Accepted`, `Rejected`; tra cứu chi tiết, tìm tên khách/mã đơn, lọc trạng thái và phân trang trên server.
+- Trạng thái `Pending`, `Accepted`, `Rejected`, `Cancelling`, `Cancelled`; tra cứu chi tiết, tìm tên khách/mã đơn, lọc trạng thái và phân trang trên server.
 - Hai database riêng; Order Service không đọc/ghi bảng tồn kho.
 - `Idempotency-Key` chống tạo trùng đơn; biên nhận theo OrderId chống trừ hàng lặp khi retry.
 - Tự xử lý lại đơn Pending khi Inventory phục hồi; xem lịch sử nhập/trừ kho có phân trang và mở đơn liên quan, dữ liệu được lấy qua gRPC từ Inventory DB.
@@ -73,7 +86,7 @@ python3 scripts/test_bootstrap.py
 node scripts/test_draft.mjs
 ```
 
-Script khởi động hai tiến trình .NET thật trên cổng tạm, dùng gRPC thật và hai database tạm. Bộ kiểm tra hiện định nghĩa 99 ca về nghiệp vụ, cạnh tranh tồn, retry, dữ liệu sau restart, tìm kiếm/lịch sử, đăng nhập/phân quyền, sản phẩm ngừng bán, khóa gRPC, nâng cấp schema, danh tính người thao tác, thống kê, đổi mật khẩu/thu hồi phiên và sao lưu/khôi phục cả hai dịch vụ. **99/99 ca đã chạy đạt**; chi tiết kết quả được ghi trong [verification.md](docs/verification.md). Kiểm tra giỏ nháp cần Node.js và không cài thêm thư viện. `test_bootstrap.py` chạy runner trên dữ liệu mới, đăng nhập cả ba vai trò, rồi kiểm tra khởi động lại không tạo trùng dữ liệu. Các kiểm thử dùng thư mục và cổng tạm; dữ liệu demo của bạn không bị thay đổi.
+Script khởi động hai tiến trình .NET thật trên cổng tạm, dùng gRPC thật và hai database tạm. Bộ kiểm tra hiện định nghĩa 123 ca về nghiệp vụ, cạnh tranh tồn, retry, dữ liệu sau restart, tìm kiếm/lịch sử, đăng nhập/phân quyền, sản phẩm ngừng bán, khóa gRPC, nâng cấp schema, danh tính người thao tác, thống kê, đổi mật khẩu/thu hồi phiên và sao lưu/khôi phục cả hai dịch vụ. **99/99 ca đã chạy đạt**; chi tiết kết quả được ghi trong [verification.md](docs/verification.md). Kiểm tra giỏ nháp cần Node.js và không cài thêm thư viện. `test_bootstrap.py` chạy runner trên dữ liệu mới, đăng nhập cả ba vai trò, rồi kiểm tra khởi động lại không tạo trùng dữ liệu. Các kiểm thử dùng thư mục và cổng tạm; dữ liệu demo của bạn không bị thay đổi.
 
 ## API
 
@@ -89,12 +102,22 @@ Script khởi động hai tiến trình .NET thật trên cổng tạm, dùng gR
 | GET | `/orders/{id}/events` | Lịch sử tạo và hoàn tất đơn |
 | GET | `/dashboard` | Thống kê đơn và kho; vẫn trả số liệu đơn khi Inventory gián đoạn |
 | GET | `/products` | Sản phẩm và tồn hiện tại, lấy qua gRPC |
+| POST | `/orders/{id}/cancel` | Admin/Sales hủy toàn bộ đơn đã chấp nhận, cần reason |
+| GET | `/orders/period` | Từ from đến trước until, mili giây Unix |
+| GET, POST, PATCH | `/customers`, `/customers/{id}` | Admin/Sales quản lý hồ sơ, xem đơn bằng GET /customers/{id}/orders |
+| GET, POST, PATCH | `/directory`, `/directory/{id}` | Danh mục và nhà cung cấp, Sales chỉ đọc danh mục |
+| GET | `/products/{id}/image` | Ảnh JPEG nếu có |
+| POST | `/warehouse/documents` | Phiếu nhập, xuất hoặc kiểm kê của Admin/Warehouse |
+| GET | `/warehouse/ledger` | Sổ kho Admin/Warehouse theo from, until, page, 500 dòng/trang |
+| GET, POST, PATCH | `/staff`, `/staff/{id}` | Admin quản lý nhân viên |
+| GET | `/services`, `/activity` | Admin theo dõi dịch vụ và hoạt động |
+| PATCH | `/settings` | Admin đổi name, low, high |
 | GET | `/orders` | 100 đơn gần nhất (giữ tương thích) |
 | GET | `/orders/search` | q, status, page, pageSize; trả items, total, totalAll, page, pageSize |
 | GET | `/products/{id}/movements` | Lịch sử nhập/trừ có tài khoản; page và pageSize |
 | GET | `/products/{id}/events` | Nhật ký tạo/sửa/điều chỉnh gồm trước/sau và tài khoản; page và pageSize |
-| POST | `/products` | Admin tạo sản phẩm qua Inventory gRPC |
-| PATCH | `/products/{id}` | Admin sửa name, priceVnd, isActive; kèm version |
+| POST | `/products` | Admin/Warehouse tạo sản phẩm qua Inventory gRPC |
+| PATCH | `/products/{id}` | Admin/Warehouse sửa thông tin, danh mục, đơn vị, ảnh và trạng thái bán kèm version |
 | PATCH | `/products/{id}/stock` | Admin/Warehouse điều chỉnh tồn; body gồm delta, version, reason |
 | GET | `/health/ready` | Kiểm tra Order API kết nối được Inventory qua gRPC |
 
@@ -207,4 +230,4 @@ Mở http://localhost:5280. Mật khẩu nằm trong `data/dien-tap-moi/restored
 - [Kịch bản demo](docs/demo.md).
 - [Kết quả kiểm chứng](docs/verification.md).
 
-Đây là bản chạy local có đăng nhập/phân quyền. Chưa có giao diện quản trị tài khoản/đặt lại mật khẩu khi quên, TLS giữa service, triển khai Internet, hủy/hoàn đơn hoặc báo cáo/slide hoàn chỉnh. Các hạng mục này cần ưu tiên theo rubric. SQLite được chọn cho bản local; nếu môn học bắt buộc SQL Server/PostgreSQL thì cần chuyển database và kiểm thử lại. Không gọi bản này là hệ thống production hoàn thiện.
+Đây là bản chạy local có đăng nhập/phân quyền. Hủy đơn hoàn toàn bộ hàng. Chưa hỗ trợ trả một phần, TLS giữa các dịch vụ hoặc triển khai Internet. SQLite được chọn cho bản local; nếu môn học bắt buộc SQL Server/PostgreSQL thì cần chuyển database và kiểm thử lại. Không gọi bản này là hệ thống production hoàn thiện.
