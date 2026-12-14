@@ -20,4 +20,13 @@ public sealed class InventoryGrpc(InventoryStore store) : Inventory.InventoryBas
     public override Task<Product> AdjustStock(StockAdjustment request, ServerCallContext context) => Execute(() => store.Adjust(request));
     public override Task<StockCheck> CheckStock(StockRequest request, ServerCallContext context) => Execute(() => store.Check(request.Items));
     public override Task<DeductionResult> DeductStock(DeductionRequest request, ServerCallContext context) => Execute(() => store.Deduct(request, context.CancellationToken));
+    public override Task<DirectoryData> GetDirectory(Empty request, ServerCallContext context) => Execute(store.DirectoryData);
+    public override Task<DirectoryEntry> SaveEntry(DirectoryEntry request, ServerCallContext context) => Execute(() => store.SaveEntry(request));
+    public override Task<ShopSettings> SaveSettings(ShopSettings request, ServerCallContext context) => Execute(() => store.SaveSettings(request));
+    public override Task<DocumentReceipt> PostDocument(StockDocument request, ServerCallContext context) => Execute(() => store.PostDocument(request));
+    public override Task<LedgerPage> GetLedger(LedgerQuery request, ServerCallContext context) => Execute(() => store.Ledger(request));
+    public override Task<ActivityList> GetInventoryLog(Empty request, ServerCallContext context) => Execute(store.Log);
+    public override Task<Empty> ReturnOrder(ReturnRequest request, ServerCallContext context) => Execute(() => store.ReturnOrder(request));
+    public override Task<ImageData> ReadImage(ImageKey request, ServerCallContext context) => Execute(() => store.Image(request.Id));
+    public override Task<Empty> ProbeDatabase(Empty request, ServerCallContext context) => Execute(store.Probe);
 }

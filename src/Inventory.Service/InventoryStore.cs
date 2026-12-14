@@ -7,7 +7,7 @@ using Stockflow.Contracts;
 
 namespace Stockflow.InventoryService;
 
-public sealed class InventoryStore
+public sealed partial class InventoryStore
 {
     private readonly string connectionString;
     public InventoryStore(IConfiguration config)
@@ -46,7 +46,8 @@ public sealed class InventoryStore
             using (var reader = movementColumns.ExecuteReader()) while (reader.Read()) names.Add(reader.GetString(1));
             foreach (var column in new[] { "ActorId", "ActorName" }) if (!names.Contains(column))
             { using var alter = Command(db, tx, $"ALTER TABLE StockMovements ADD COLUMN {column} TEXT NOT NULL DEFAULT ''"); alter.ExecuteNonQuery(); }
-            using var version = Command(db, tx, "PRAGMA user_version=3"); version.ExecuteNonQuery(); tx.Commit();
+            Upgrade(db, tx);
+            using var version = Command(db, tx, "PRAGMA user_version=4"); version.ExecuteNonQuery(); tx.Commit();
         }
         if (config.GetValue<bool>("SeedDemo")) Seed();
     }
@@ -57,15 +58,15 @@ public sealed class InventoryStore
         foreach (var (key, value) in args) command.Parameters.AddWithValue(key, value);
         return command;
     }
-    private static Product Read(SqliteDataReader r) => new() { Id = r.GetString(0), Sku = r.GetString(1), Name = r.GetString(2), PriceVnd = r.GetInt64(3), Stock = r.GetInt32(4), Version = r.GetInt64(5), IsActive = r.GetBoolean(6) };
+    private static Product Read(SqliteDataReader r) => new() { Id = r.GetString(0), Sku = r.GetString(1), Name = r.GetString(2), PriceVnd = r.GetInt64(3), Stock = r.GetInt32(4), Version = r.GetInt64(5), IsActive = r.GetBoolean(6), CategoryId = r.GetString(7), Unit = r.GetString(8), HasImage = r.GetBoolean(9) };
     private static Product? Find(SqliteConnection db, SqliteTransaction? tx, string id)
     {
-        using var command = Command(db, tx, "SELECT Id,Sku,Name,PriceVnd,Stock,Version,IsActive FROM Products WHERE Id=$id", ("$id", id));
+        using var command = Command(db, tx, "SELECT Id,Sku,Name,PriceVnd,Stock,Version,IsActive,CategoryId,Unit,Image<>'' FROM Products WHERE Id=$id", ("$id", id));
         using var reader = command.ExecuteReader(); return reader.Read() ? Read(reader) : null;
     }
     public ProductList List()
     {
-        using var db = Open(); using var command = Command(db, null, "SELECT Id,Sku,Name,PriceVnd,Stock,Version,IsActive FROM Products ORDER BY Sku");
+        using var db = Open(); using var command = Command(db, null, "SELECT Id,Sku,Name,PriceVnd,Stock,Version,IsActive,CategoryId,Unit,Image<>'' FROM Products ORDER BY Sku");
         using var reader = command.ExecuteReader(); var result = new ProductList(); while (reader.Read()) result.Products.Add(Read(reader)); return result;
     }
     public MovementPage Movements(MovementQuery query)
@@ -99,7 +100,9 @@ public sealed class InventoryStore
         try
         {
             using var insert = Command(db, tx, "INSERT INTO Products(Id,Sku,Name,PriceVnd,Stock) VALUES($id,$sku,$name,$price,$stock)", ("$id", id), ("$sku", sku), ("$name", name), ("$price", request.PriceVnd), ("$stock", request.InitialStock));
-            insert.ExecuteNonQuery(); Movement(db, tx, id, request.InitialStock, null, "Initial stock", request.Actor);
+            insert.ExecuteNonQuery();
+            Details(db, tx, id, request.CategoryId, request.Unit, request.Image);
+            Movement(db, tx, id, request.InitialStock, null, "Initial stock", request.Actor);
             var product = Find(db, tx, id)!; Audit(db, tx, product.Id, "Created", request.Actor, "Tạo sản phẩm", null, product); tx.Commit(); return product;
         }
         catch (SqliteException ex) when (ex.SqliteErrorCode == 19) { throw Error(StatusCode.AlreadyExists, "Mã SKU đã tồn tại."); }
@@ -114,7 +117,10 @@ public sealed class InventoryStore
         if (product.Version != request.ExpectedVersion) throw Error(StatusCode.Aborted, "Sản phẩm đã thay đổi. Hãy mở lại biểu mẫu.");
         using var update = Command(db, tx, "UPDATE Products SET Name=$name,PriceVnd=$price,IsActive=$active,Version=Version+1 WHERE Id=$id",
             ("$id", product.Id), ("$name", name), ("$price", request.PriceVnd), ("$active", request.IsActive ? 1 : 0));
-        update.ExecuteNonQuery(); var result = Find(db, tx, product.Id)!; Audit(db, tx, product.Id, "Updated", request.Actor, "Cập nhật thông tin / trạng thái bán", product, result); tx.Commit(); return result;
+        update.ExecuteNonQuery();
+        Details(db, tx, product.Id, request.HasCategoryId ? request.CategoryId : product.CategoryId,
+            request.HasUnit ? request.Unit : product.Unit, request.HasImage ? request.Image : null);
+        var result = Find(db, tx, product.Id)!; Audit(db, tx, product.Id, "Updated", request.Actor, "Cập nhật thông tin / trạng thái bán", product, result); tx.Commit(); return result;
     }
     public Product Adjust(StockAdjustment request)
     {
@@ -184,9 +190,11 @@ public sealed class InventoryStore
             throw Error(StatusCode.InvalidArgument, "Đơn cần 1–50 sản phẩm khác nhau, số lượng mỗi dòng từ 1–1000.");
         return list.Select(i => new StockItem { ProductId = Guid.Parse(i.ProductId).ToString(), Quantity = i.Quantity }).OrderBy(i => i.ProductId, StringComparer.Ordinal).ToList();
     }
-    private static void Movement(SqliteConnection db, SqliteTransaction tx, string id, int delta, string? orderId, string reason, Actor? actor)
+    private static string Movement(SqliteConnection db, SqliteTransaction tx, string id, int delta, string? orderId, string reason, Actor? actor)
     {
-        using var insert = Command(db, tx, "INSERT INTO StockMovements(Id,ProductId,Delta,OrderId,Reason,CreatedAt,ActorId,ActorName) VALUES($id,$product,$delta,$order,$reason,$now,$actor,$actorName)", ("$id", Guid.NewGuid().ToString()), ("$product", id), ("$delta", delta), ("$order", (object?)orderId ?? DBNull.Value), ("$reason", reason), ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()), ("$actor", actor?.Id ?? ""), ("$actorName", actor?.Name ?? "")); insert.ExecuteNonQuery();
+        var movementId = Guid.NewGuid().ToString();
+        using var insert = Command(db, tx, "INSERT INTO StockMovements(Id,ProductId,Delta,OrderId,Reason,CreatedAt,ActorId,ActorName) VALUES($id,$product,$delta,$order,$reason,$now,$actor,$actorName)", ("$id", movementId), ("$product", id), ("$delta", delta), ("$order", (object?)orderId ?? DBNull.Value), ("$reason", reason), ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()), ("$actor", actor?.Id ?? ""), ("$actorName", actor?.Name ?? "")); insert.ExecuteNonQuery();
+        return movementId;
     }
     private static void Audit(SqliteConnection db, SqliteTransaction tx, string productId, string action, Actor? actor, string reason, Product? before, Product after)
     {
@@ -212,10 +220,11 @@ public sealed class InventoryStore
     public InventorySummary Summary()
     {
         using var db = Open(); using var tx = db.BeginTransaction(deferred: true);
-        using var totals = Command(db, tx, "SELECT COUNT(*),COALESCE(SUM(IsActive),0),COALESCE(SUM(Stock),0),COALESCE(SUM(IsActive=1 AND Stock BETWEEN 1 AND 10),0),COALESCE(SUM(IsActive=1 AND Stock=0),0) FROM Products");
-        var result = new InventorySummary { GeneratedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
+        var settings = Settings(db, tx);
+        using var totals = Command(db, tx, "SELECT COUNT(*),COALESCE(SUM(IsActive),0),COALESCE(SUM(Stock),0),COALESCE(SUM(IsActive=1 AND Stock BETWEEN 1 AND $low),0),COALESCE(SUM(IsActive=1 AND Stock=0),0) FROM Products", ("$low", settings.Low));
+        var result = new InventorySummary { Settings = settings, GeneratedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
         using (var reader = totals.ExecuteReader()) { reader.Read(); result.Products = reader.GetInt64(0); result.ActiveProducts = reader.GetInt64(1); result.StockUnits = reader.GetInt64(2); result.LowStock = reader.GetInt64(3); result.OutOfStock = reader.GetInt64(4); }
-        using var attention = Command(db, tx, "SELECT Id,Sku,Name,PriceVnd,Stock,Version,IsActive FROM Products WHERE IsActive=1 AND Stock<=10 ORDER BY Stock,Sku LIMIT 10");
+        using var attention = Command(db, tx, "SELECT Id,Sku,Name,PriceVnd,Stock,Version,IsActive,CategoryId,Unit,Image<>'' FROM Products WHERE IsActive=1 AND Stock<=$low ORDER BY Stock,Sku LIMIT 10", ("$low", settings.Low));
         using var rows = attention.ExecuteReader(); while (rows.Read()) result.Attention.Add(Read(rows));
         return result;
     }
