@@ -6,6 +6,8 @@ const id='a0862f77-1147-4f49-9856-b9fe775c3a7d';
 a.saveDraft('Khách Việt',[{productId:id,quantity:2}]);
 assert.deepEqual(createDraftStorage(storage,'a').loadDraft(),{customerName:'Khách Việt',items:[{productId:id,quantity:2}]});
 assert.deepEqual(b.loadDraft(),{customerName:'',items:[]});
+a.saveDraft('Khách Việt',[{productId:id,quantity:2}],id);
+assert.equal(a.loadDraft().customerId,id);
 a.savePending({key:id,body:{customerName:'Khách Việt',items:[{productId:id,quantity:2}]}});
 assert.equal(createDraftStorage(storage,'a').loadPending().key,id);assert.equal(b.loadPending(),null);
 assert.throws(()=>a.saveDraft('Invalid',[{productId:id,quantity:-1}]));

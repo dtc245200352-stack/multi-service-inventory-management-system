@@ -23,6 +23,8 @@ def main():
     steps.extend([
         ('Build services', ['dotnet', 'build', 'Stockflow.slnx', '--no-restore', '--disable-build-servers', '-m:1', '-p:UseSharedCompilation=false']),
         ('Check browser JavaScript syntax', ['node', '--check', 'src/Orders.Service/wwwroot/app.js']),
+        ('Check workspace module', ['node', '--check', 'src/Orders.Service/wwwroot/workspace.js']),
+        ('Verify statistics and Excel', [sys.executable, 'scripts/test_statistics.py']),
         ('Verify persistent drafts', ['node', 'scripts/test_draft.mjs']),
         ('Verify source-package safety', [sys.executable, 'scripts/test_package.py']),
         ('Verify backup inspection and safe restore', [sys.executable, 'scripts/test_backup.py']),

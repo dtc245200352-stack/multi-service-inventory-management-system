@@ -14,9 +14,9 @@ export function createDraftStorage(storage, userId) {
       return value && typeof value.customerName === 'string' && value.customerName.length <= 100 && validItems(value.items, true)
         ? value : { customerName: '', items: [] };
     },
-    saveDraft(customerName, items) {
+    saveDraft(customerName, items, customerId) {
       if (typeof customerName !== 'string' || customerName.length > 100 || !validItems(items, true)) throw new Error('Giỏ hàng không hợp lệ.');
-      write(':draft', { customerName, items });
+      write(':draft', { customerName, items, customerId: uuid.test(customerId) ? customerId : undefined });
     },
     loadPending() {
       const value = read(':pending');
