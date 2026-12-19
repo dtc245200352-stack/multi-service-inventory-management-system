@@ -13,3 +13,5 @@ artifacts/
 __pycache__/
 
 backups/
+demo-accounts.json
+.stockflow-seed-*/

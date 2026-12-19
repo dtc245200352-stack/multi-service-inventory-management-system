@@ -50,11 +50,11 @@ class Services:
                 sock = stack.enter_context(socket.socket());sock.bind(('127.0.0.1',0));ports.append(sock.getsockname()[1])
         self.ports = ports;self.base = f'http://localhost:{ports[0]}'
 
-    def start(self, data):
+    def start(self, data, *, no_seed=False):
         p, g, h = self.ports
         self.log = (self.output/'services.log').open('a')
         self.process = subprocess.Popen([sys.executable,str(ROOT/'scripts/run.py'),'--data-dir',str(data),
-            '--port',str(p),'--grpc-port',str(g),'--health-port',str(h)], cwd=ROOT, stdout=self.log, stderr=subprocess.STDOUT,
+            '--port',str(p),'--grpc-port',str(g),'--health-port',str(h), *(['--no-seed'] if no_seed else [])], cwd=ROOT, stdout=self.log, stderr=subprocess.STDOUT,
             env={**os.environ,'Logging__LogLevel__Default':'Warning','Logging__LogLevel__Microsoft.AspNetCore':'Warning'})
         deadline = time.monotonic()+35
         while time.monotonic()<deadline:

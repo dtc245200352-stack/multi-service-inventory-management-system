@@ -32,6 +32,7 @@ def main():
         ('Verify backup inspection and safe restore', [sys.executable, 'scripts/test_backup.py']),
         ('Verify startup validation', [sys.executable, 'scripts/test_runner.py']),
         ('Verify fresh startup and restart', [sys.executable, 'scripts/test_bootstrap.py']),
+        ('Verify sample shop and rollback', [sys.executable, 'scripts/test_seed_demo.py']),
         ('Verify REST, gRPC, recovery and account security', [sys.executable, 'scripts/test_integration.py']),
     ])
     started = time.monotonic()
@@ -41,7 +42,7 @@ def main():
         if result.returncode:
             print(f'FAILED: {title}. Subsequent checks were not run.', file=sys.stderr)
             return 1
-    print(f'\nALL VERIFICATION STEPS PASSED ({time.monotonic()-started:.1f}s). Demo data was not used.', flush=True)
+    print(f'\nALL VERIFICATION STEPS PASSED ({time.monotonic()-started:.1f}s). Local shop data was not used.', flush=True)
     return 0
 
 

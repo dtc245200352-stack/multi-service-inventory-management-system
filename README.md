@@ -51,6 +51,31 @@ Lần chạy đầu, script tạo mật khẩu ngẫu nhiên trong `data/demo-ac
 
 Nếu NuGet treo do đường truyền IPv6/HTTP2, thử thêm biến môi trường `DOTNET_SYSTEM_NET_DISABLEIPV6=1 DOTNET_SYSTEM_NET_HTTP_SOCKETSHTTPHANDLER_HTTP2SUPPORT=false` trước lệnh restore trên macOS/Linux. Chỉ áp dụng hai biến này cho lệnh restore, không export sang lúc chạy ứng dụng vì gRPC cần HTTP/2. Không tắt kiểm tra chứng chỉ TLS.
 
+## Kho mẫu có ảnh và lịch sử bán hàng
+
+Sau khi build, chạy hai lệnh sau để mở một kho mẫu riêng trên máy. Dùng thư mục mới cho lần đầu.
+
+```sh
+python3 scripts/seed_demo.py --data-dir data/cua-hang-mau
+python3 scripts/run.py --data-dir data/cua-hang-mau
+```
+
+Mở http://localhost:5180 và dùng tài khoản trong `data/cua-hang-mau/demo-accounts.json`. Nếu một kho khác đang dùng cổng 5180, hãy dừng kho đó trước khi chạy lệnh thứ hai.
+
+- [Danh mục](demo/products.csv) có **50 sản phẩm** với 50 ảnh JPEG minh họa lưu tại chỗ, 10 nhóm hàng, 10 nhà cung cấp và 10 phiếu nhập. Thử tìm `AUR-04` để xem hàng đã hết, `NET-02` để xem hàng sắp hết và `MEM-03` để xem hàng tồn cao theo ngưỡng mặc định.
+- **30 khách hàng** có tổng cộng **100 đơn** trong 30 ngày gần nhất tại thời điểm tạo mẫu. Trong đó 80 đơn được chấp nhận, 12 đơn thiếu hàng và 8 đơn đã hủy, hoàn kho. Tên và thông tin liên hệ đều là dữ liệu minh họa.
+- Công cụ chạy hai dịch vụ tạm để tạo phiếu nhập và đặt hàng qua REST và gRPC. Sau đó công cụ dàn thời gian giao dịch mẫu để bạn có thể lọc theo ngày. Cột `closing_stock` là tồn cuối sau các giao dịch.
+
+**Cộng vào kho đang có** sẽ làm thay đổi số liệu thống kê. Chỉ dùng cho kho thử nghiệm. Dừng cả hai dịch vụ, sao lưu rồi nạp vào đúng thư mục dữ liệu.
+
+```sh
+python3 scripts/backup.py create --data-dir data --output backups/truoc-khi-them-mau
+python3 scripts/seed_demo.py --data-dir data
+python3 scripts/run.py
+```
+
+Công cụ giữ tài khoản, cấu hình và các giao dịch cũ. Chạy lại trên cùng kho sẽ bỏ qua bộ đã nạp. Nếu mã hàng hoặc danh mục bị trùng khi nhập lần đầu, cả hai cơ sở dữ liệu đều hủy lần nhập đó. Chạy `python3 scripts/test_seed_demo.py` để kiểm tra trên dữ liệu tạm.
+
 ## Đổi mật khẩu
 
 Sau khi đăng nhập, chọn ảnh đại diện ở góc phải rồi chọn **Đổi mật khẩu**. Nhập mật khẩu hiện tại, mật khẩu mới 12–128 ký tự và xác nhận lại. Mật khẩu mới phải khác mật khẩu hiện tại và không chỉ gồm khoảng trắng. Đổi thành công sẽ đăng xuất mọi phiên của tài khoản; đăng nhập lại bằng mật khẩu mới. Giỏ nháp trên trình duyệt được giữ. Năm lần nhập sai mật khẩu hiện tại sẽ khóa thao tác xác thực trong 5 phút.

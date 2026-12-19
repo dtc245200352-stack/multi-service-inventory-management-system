@@ -1,0 +1,51 @@
+sku,name,price_vnd,closing_stock,unit
+AUR-01,Laptop Aura Air 13 bạc,16490000,12,Chiếc
+AUR-02,Laptop Aura Pro 14 xanh đêm,22490000,5,Chiếc
+AUR-03,Laptop Aura Studio 16 xám,28990000,8,Chiếc
+AUR-04,Laptop Aura Mini 12 hồng phấn,12490000,0,Chiếc
+AUR-05,Laptop Aura Play 15 đen,18990000,14,Chiếc
+VUE-01,Màn hình Vue 24 Full HD,2790000,28,Chiếc
+VUE-02,Màn hình Vue 27 QHD,4390000,9,Chiếc
+VUE-03,Màn hình Vue Wide 34,8290000,15,Chiếc
+VUE-04,Màn hình Vue Pivot 24 dọc,3690000,6,Chiếc
+VUE-05,Màn hình Vue Mini 15 di động,2390000,20,Chiếc
+KEY-01,Bàn phím Keyline 68 bạc hà,890000,41,Chiếc
+KEY-02,Bàn phím Keyline 87 xanh đêm,1190000,19,Chiếc
+KEY-03,Bàn phím Keyline 104 trắng,1350000,26,Chiếc
+KEY-04,Bàn phím Keyline 61 đào,790000,7,Chiếc
+KEY-05,Bàn phím số Keyline Mini,299000,56,Chiếc
+MOU-01,Chuột Orbit S không dây trắng,320000,104,Chiếc
+MOU-02,Chuột Orbit G đen đỏ,590000,48,Chiếc
+MOU-03,Chuột Orbit Lite tím nhạt,229000,32,Chiếc
+MOU-04,Chuột Orbit Ergo xanh,699000,0,Chiếc
+MOU-05,Chuột Orbit Mini cam,199000,76,Chiếc
+SND-01,Tai nghe Echo Max xanh than,1490000,37,Chiếc
+SND-02,Tai nghe Echo Lite kem,890000,26,Chiếc
+SND-03,Loa Echo Pocket xanh ngọc,459000,9,Chiếc
+SND-04,Loa Echo Box cam,699000,17,Chiếc
+SND-05,Loa máy tính Echo Duo,799000,45,Bộ
+MEM-01,Ổ SSD Nova 1 TB xanh,1590000,28,Chiếc
+MEM-02,Ổ SSD Nova 2 TB đỏ,2590000,12,Chiếc
+MEM-03,USB Nova 64 GB,139000,120,Chiếc
+MEM-04,USB Nova 128 GB,219000,63,Chiếc
+MEM-05,Thẻ nhớ Nova SD 256 GB,429000,31,Chiếc
+PWR-01,Củ sạc Volt 20 W trắng,219000,125,Chiếc
+PWR-02,Củ sạc Volt GaN 65 W,590000,18,Chiếc
+PWR-03,Pin dự phòng Volt 10000 mAh,469000,61,Chiếc
+PWR-04,Pin dự phòng Volt 20000 mAh,749000,25,Chiếc
+PWR-05,Đế sạc không dây Volt 15 W,399000,4,Chiếc
+CAM-01,Webcam Focus Full HD,579000,21,Chiếc
+CAM-02,Webcam Focus 4K,1290000,8,Chiếc
+CAM-03,Micro Focus Studio USB,1590000,13,Bộ
+CAM-04,Micro Focus Mini hồng,649000,29,Bộ
+CAM-05,Đèn livestream Focus Ring,349000,48,Bộ
+NET-01,Router Wave Wi-Fi 6,1250000,23,Chiếc
+NET-02,Router Wave AC1200,659000,3,Chiếc
+NET-03,Bộ phát Wave Mesh,2190000,14,Bộ
+NET-04,Switch Wave 5 cổng,269000,35,Chiếc
+NET-05,Switch Wave 8 cổng,499000,49,Chiếc
+DSK-01,Đèn bàn LED Desk Flex trắng,449000,16,Chiếc
+DSK-02,Đèn bàn LED Desk Flex vàng,489000,32,Chiếc
+DSK-03,Túi chống sốc Desk 14 xanh,249000,0,Chiếc
+DSK-04,Túi chống sốc Desk 16 nâu,299000,54,Chiếc
+DSK-05,Đồng hồ bàn Desk Dot,279000,72,Chiếc
