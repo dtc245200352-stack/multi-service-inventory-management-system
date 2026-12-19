@@ -24,7 +24,12 @@ if os.environ.get('DOTNET_SYSTEM_NET_HTTP_SOCKETSHTTPHANDLER_HTTP2SUPPORT', '').
     parser.error('HTTP/2 is disabled in the environment. Unset DOTNET_SYSTEM_NET_HTTP_SOCKETSHTTPHANDLER_HTTP2SUPPORT before running gRPC.')
 for port in (args.port,args.grpc_port,args.health_port):
     try:
-        with socket.socket() as probe: probe.bind(('127.0.0.1',port))
+        with socket.socket() as probe:
+            # Match the local server's restart behavior while old connections are in TIME_WAIT.
+            if os.name == 'posix':
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            probe.bind(('127.0.0.1',port))
+            probe.listen(1)
     except OSError:
         parser.error(f'Local port {port} is unavailable. Stop the conflicting application or choose three different ports.')
 data_root = args.data_dir.resolve()
