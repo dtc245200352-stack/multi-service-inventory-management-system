@@ -157,6 +157,9 @@ with tempfile.TemporaryDirectory(prefix='stockflow-test-') as temp:
         check(not({o['id'] for o in page1['items']}&{o['id'] for o in page2['items']}),'Adjacent order pages have no duplicates with deterministic ordering')
         last=search(q=customer,page=11,pageSize=10)[1]
         check(len(last['items'])==5 and last['total']==105 and last['totalAll']>105,'Last page and filtered versus overall totals are correct')
+        oldest=search(q=customer,status='Rejected',sort='oldest',pageSize=5)[1]['items']
+        check([o['id'] for o in oldest]==[o['id'] for o in reversed(last['items'])],'Sorting by oldest applies before pagination with stable tie breaking')
+        check(search(sort='unknown')[0]==400,'Unsupported order sorting is rejected')
         check(search(q=customer,status='Accepted')[1]['total']==0,'Customer and status filters combine correctly')
         by_id=search(q=accepted['id'])[1]
         check(by_id['total']==1 and by_id['items'][0]['id']==accepted['id'],'Search can retrieve an older order by full ID')

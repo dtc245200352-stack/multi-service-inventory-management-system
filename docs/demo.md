@@ -26,7 +26,7 @@ Các ca kiểm tra trong script phải được chạy sau build; kết quả th
 
 ## Demo lịch sử, thống kê và phục hồi
 
-1. Mở Thống kê: đối chiếu tổng sản phẩm/tồn, hàng sắp hết và số đơn từng trạng thái. Giải thích số liệu toàn hệ thống, không theo bộ lọc đang chọn ở danh sách.
+1. Mở Tổng quan để đối chiếu tổng sản phẩm/tồn, hàng sắp hết và số đơn từng trạng thái. Giải thích số liệu toàn hệ thống, không theo bộ lọc đang chọn ở danh sách.
 2. Tạo SKU mới, tồn 5. Nhập thêm 2 với lý do cụ thể; mở Lịch sử để thấy +5, +2 và tài khoản thực hiện.
 3. Sửa giá; trong Lịch sử chọn “Tạo / sửa sản phẩm” để xem giá trước/sau, thời gian và người sửa. Dòng cũ trước khi bổ sung nhật ký hiện “Không ghi nhận”, không gán nhầm tài khoản.
 4. Tạo đơn ×1; mở chi tiết để thấy người tạo và hai mốc Pending → Accepted. Lịch sử trừ kho liên kết tới đơn này và ghi đúng người tạo đơn.

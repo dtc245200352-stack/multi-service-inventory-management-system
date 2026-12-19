@@ -61,7 +61,7 @@ public sealed partial class OrderStore
     }
     public OrderView? Get(string id) { using var db = Open(); using var command = Command(db, $"SELECT {Columns} FROM OrderViewData WHERE Id=$id", ("$id", id)); using var r = command.ExecuteReader(); return r.Read() ? Read(r) : null; }
     public List<OrderView> List() { using var db = Open(); using var command = Command(db, $"SELECT {Columns} FROM OrderViewData ORDER BY CreatedAt DESC,Id DESC LIMIT 100"); using var r = command.ExecuteReader(); var rows = new List<OrderView>(); while (r.Read()) rows.Add(Read(r)); return rows; }
-    public OrderPage Search(string query, string status, int page, int pageSize)
+    public OrderPage Search(string query, string status, int page, int pageSize, bool oldestFirst = false)
     {
         using var db = Open();
         using var tx = db.BeginTransaction(deferred: true);
@@ -71,7 +71,8 @@ public sealed partial class OrderStore
         var total = (long)count.ExecuteScalar()!;
         using var all = Command(db, "SELECT COUNT(*) FROM Orders"); all.Transaction = tx;
         var totalAll = (long)all.ExecuteScalar()!;
-        using var command = Command(db, $"SELECT {Columns} FROM OrderViewData {filter} ORDER BY CreatedAt DESC,Id DESC LIMIT $limit OFFSET $offset",
+        var ordering = oldestFirst ? "CreatedAt ASC,Id ASC" : "CreatedAt DESC,Id DESC";
+        using var command = Command(db, $"SELECT {Columns} FROM OrderViewData {filter} ORDER BY {ordering} LIMIT $limit OFFSET $offset",
             ("$status", status), ("$query", query), ("$limit", pageSize), ("$offset", (long)(page - 1) * pageSize));
         command.Transaction = tx;
         using var reader = command.ExecuteReader();

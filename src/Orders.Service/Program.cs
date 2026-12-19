@@ -159,13 +159,13 @@ app.MapPost("/orders", async (CreateOrder input, HttpContext context, OrderStore
     return Results.Json(order, statusCode: order.Status == "Pending" ? 202 : result.Created ? 201 : 200);
 }).RequireAuthorization("Sales");
 app.MapGet("/orders/{id:guid}", (Guid id, OrderStore store) => store.Get(id.ToString()) is { } order ? Results.Ok(order) : Results.Problem(statusCode: 404, title: "Không tìm thấy đơn hàng."));
-app.MapGet("/orders/search", (string? q, string? status, int? page, int? pageSize, OrderStore store) =>
+app.MapGet("/orders/search", (string? q, string? status, int? page, int? pageSize, string? sort, OrderStore store) =>
 {
     var query = q?.Trim() ?? ""; var state = status?.Trim() ?? "";
     var number = page ?? 1; var size = pageSize ?? 10;
-    if (query.Length > 100 || state is not ("" or "Pending" or "Accepted" or "Rejected" or "Cancelling" or "Cancelled") || number is < 1 or > 1000000 || size is < 1 or > 100)
+    if (sort is not (null or "newest" or "oldest") || query.Length > 100 || state is not ("" or "Pending" or "Accepted" or "Rejected" or "Cancelling" or "Cancelled") || number is < 1 or > 1000000 || size is < 1 or > 100)
         return Results.Problem(statusCode: 400, title: "Bộ lọc không hợp lệ. Từ khóa tối đa 100 ký tự; trang 1–1000000, kích thước 1–100.");
-    return Results.Ok(store.Search(query, state, number, size));
+    return Results.Ok(store.Search(query, state, number, size, sort == "oldest"));
 });
 app.MapGet("/orders/{id:guid}/events", (Guid id, OrderStore store) => store.Get(id.ToString()) is null ? Results.NotFound() : Results.Ok(store.Events(id.ToString())));
 app.MapGet("/products/{id:guid}/events", async (Guid id, int? page, int? pageSize, Inventory.InventoryClient inventory, CancellationToken ct) => {

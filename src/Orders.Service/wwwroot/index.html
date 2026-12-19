@@ -2,24 +2,73 @@
 <html lang="vi">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stockflow • Quản lý tồn kho</title><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/workspace.css"><script type="module" src="/app.js"></script></head>
 <body>
-<section id="login-view" class="login-view"><form id="login-form" class="login-card"><div class="login-brand">▦ stockflow</div><p class="eyebrow">QUẢN LÝ TỒN KHO & ĐƠN HÀNG</p><h1>Đăng nhập</h1><p class="muted">Sử dụng tài khoản được quản trị viên cấp.</p><label for="username">Tài khoản</label><input id="username" name="username" autocomplete="username" required maxlength="40"><label for="password">Mật khẩu</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="128"><p id="login-error" class="form-error" role="alert"></p><button id="login-submit" class="primary full">Đăng nhập</button></form></section>
+<section id="login-view" class="login-view">
+ <div class="login-art">
+  <div class="brand"><svg width="34" height="36" viewBox="0 0 36 36" aria-hidden="true"><path fill="#1ec396" d="M18 1 35 10 18 19 1 10Z"/><path fill="#0b997c" d="m1 15 17 9 17-9v6l-17 9L1 21z"/><path fill="#08715f" d="m1 24 17 9 17-9v4l-17 8L1 28z"/></svg><span>Stockflow</span></div>
+  <div class="intro"><h1>Quản lý kho<br>và đơn hàng</h1><p>Theo dõi hàng hóa từ lúc nhập kho đến khi hoàn tất đơn hàng.</p></div>
+  <img src="/warehouse.svg" alt="">
+ </div>
+ <form id="login-form" class="login-card">
+  <div class="brand"><svg width="34" height="36" viewBox="0 0 36 36" aria-hidden="true"><path fill="#1ec396" d="M18 1 35 10 18 19 1 10Z"/><path fill="#0b997c" d="m1 15 17 9 17-9v6l-17 9L1 21z"/><path fill="#08715f" d="m1 24 17 9 17-9v4l-17 8L1 28z"/></svg><span>Stockflow</span></div>
+  <h2>Đăng nhập</h2><p class="muted">Dùng tài khoản nhân viên để vào Stockflow.</p>
+  <label for="username">Tài khoản</label>
+  <div class="input-icon" data-icon="user"><input id="username" name="username" autocomplete="username" placeholder="Nhập tên tài khoản" required maxlength="40"></div>
+  <label for="password">Mật khẩu</label>
+  <div class="input-icon" data-icon="lock"><input id="password" name="password" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" required maxlength="128"><button id="toggle-password" data-icon="eye" class="plain" type="button" aria-label="Hiện mật khẩu"></button></div>
+  <p id="login-error" class="form-error" role="alert"></p>
+  <button id="login-submit" class="primary full" data-icon="arrow">Đăng nhập</button>
+ </form>
+</section>
 <div id="app-root" hidden>
-<aside class="sidebar">
-<div class="brand-line"><a class="brand" href="#dashboard"><svg width="34" height="36" viewBox="0 0 34 36" aria-hidden="true"><path fill="#5696ff" d="M17 0 34 9 17 18 0 9Z"/><path fill="#41d7c6" d="M0 12 15 20 15 36 0 28Z"/><path fill="#3963e7" d="M19 20 34 12 34 28 19 36Z"/></svg><span>stockflow</span></a><button id="menu-toggle" aria-controls="navigation" aria-expanded="false">☰ Menu</button></div>
-<div id="store-name"></div><nav id="navigation" aria-label="Chức năng"></nav></aside>
-<div class="shell"><header><div><span class="breadcrumb">Không gian làm việc</span><span> / </span><span id="crumb">Sản phẩm & tồn kho</span></div><div class="profile"><span id="staff-label"></span><button id="change-password" class="secondary">Đổi mật khẩu</button><button id="logout" class="secondary">Đăng xuất</button></div></header>
-<main><div class="page-heading"><div><p class="eyebrow">TỔNG QUAN KHO HÀNG</p><h1 id="page-title">Sản phẩm & tồn kho</h1><p id="subtitle">Theo dõi hàng hóa, quản lý số lượng và tạo đơn hàng.</p></div><div class="actions"><div class="actions" id="page-actions"></div><button class="primary" id="new-product">＋ Thêm sản phẩm</button></div></div>
-<div class="stats"><article><span>Sản phẩm</span><strong id="stat-products">—</strong><small>Trong danh mục hiện tại</small></article><article><span>Tổng lượng tồn</span><strong id="stat-stock">—</strong><small>Đơn vị đang trong kho</small></article><article><span>Sắp hết hàng</span><strong id="stat-low">—</strong><small>Theo ngưỡng cảnh báo</small></article><article><span>Đã hết hàng</span><strong id="stat-out">—</strong><small>Đang bán, tồn bằng 0</small></article></div>
+<div id="backdrop" aria-hidden="true"></div>
+<aside class="sidebar" id="sidebar">
+ <div class="brand-line"><a class="brand" href="#dashboard" aria-label="Stockflow" data-go="dashboard"><svg width="34" height="36" viewBox="0 0 36 36" aria-hidden="true"><path fill="#1ec396" d="M18 1 35 10 18 19 1 10Z"/><path fill="#0b997c" d="m1 15 17 9 17-9v6l-17 9L1 21z"/><path fill="#08715f" d="m1 24 17 9 17-9v4l-17 8L1 28z"/></svg><span>Stockflow</span></a><button class="plain" id="close-menu" data-icon="cross" aria-label="Đóng menu"></button></div>
+ <nav id="navigation" aria-label="Chức năng"></nav>
+ <div class="store" data-icon="stock"><div><small>Cửa hàng</small><strong id="store-name"></strong></div></div>
+</aside>
+<div class="shell"><header>
+ <div class="trail"><button id="menu-toggle" aria-controls="sidebar" aria-label="Mở menu" class="plain" data-icon="panel"></button><span class="breadcrumb"></span><span id="crumb"></span></div>
+ <div class="profile">
+  <span id="connection" class="connecting" role="status">Đang kết nối</span>
+  <button id="alert-link" data-go="alerts" class="plain" data-icon="bell" aria-label="Mở cảnh báo tồn kho"><span id="alert-count" hidden></span></button>
+  <details id="account">
+   <summary aria-label="Tài khoản nhân viên"><span id="avatar"></span><span><strong id="staff-label"></strong><small id="staff-role"></small></span><span data-icon="down"></span></summary>
+   <div class="account-actions"><button id="change-password" data-icon="lock">Đổi mật khẩu</button><button id="logout" data-icon="logout">Đăng xuất</button></div>
+  </details>
+ </div>
+</header>
+<main>
+<div class="page-heading"><div><h1 id="page-title" tabindex="-1">Tổng quan</h1><p id="subtitle"></p></div>
+ <div class="actions"><button class="secondary" id="refresh-dashboard" data-icon="refresh">Làm mới</button><div class="actions" id="page-actions"></div><button class="primary" id="new-product">＋ Thêm sản phẩm</button></div>
+</div>
 <p id="sync-warning" class="sync-warning" role="status" hidden></p>
 <div id="notice" role="status" aria-live="polite" hidden></div>
 <section id="dashboard-view" hidden>
-<div class="panel"><div class="panel-toolbar"><div><h2>Tình hình đơn hàng</h2><p class="muted">Toàn bộ đơn trong hệ thống, không phụ thuộc bộ lọc danh sách.</p></div><button id="refresh-dashboard" class="secondary">Làm mới thống kê</button></div><div class="order-stats"><article><span>Tổng đơn</span><strong id="dash-total">—</strong></article><article><span>Đã chấp nhận</span><strong id="dash-accepted">—</strong></article><article><span>Đang xác nhận</span><strong id="dash-pending">—</strong></article><article><span>Đã từ chối</span><strong id="dash-rejected">—</strong></article><article><span>Đang hoàn</span><strong id="dash-cancelling">—</strong></article><article><span>Đã hủy</span><strong id="dash-cancelled">—</strong></article></div><p id="pending-age" class="results-caption"></p><p id="dashboard-time" class="results-caption"></p></div>
-<div id="overview"></div><div class="dashboard-columns"><section class="panel"><div class="panel-toolbar"><div><h2>Hàng cần bổ sung</h2><p class="muted">Ưu tiên sản phẩm đã hết hàng.</p></div></div><div id="attention-list" class="attention-list"></div></section><section class="panel dashboard-notes"><h2>Cách đọc số liệu</h2><p>Tổng lượng tồn gồm cả hàng đang bán và ngừng bán. Cảnh báo sắp hết/hết hàng chỉ tính sản phẩm đang bán.</p><p>Đơn đang xác nhận được hệ thống tự thử lại khi kho kết nối trở lại. Không cần tạo một đơn mới.</p><p id="active-products"></p><p class="muted">Số liệu đơn và kho được lấy từ từng dịch vụ tại thời điểm ghi bên trên; không phải một giao dịch chung giữa hai database.</p></section></div>
+ <div class="stats">
+  <button data-go="products"><span data-icon="products"></span><span>Sản phẩm<strong id="stat-products">—</strong><small id="active-products"></small></span></button>
+  <button data-go="stock"><span data-icon="stock"></span><span>Tổng lượng tồn<strong id="stat-stock">—</strong><small>Đơn vị trong kho</small></span></button>
+  <button data-go="orders"><span data-icon="orders"></span><span>Tổng đơn hàng<strong id="dash-total">—</strong><small id="order-summary"></small></span></button>
+  <button data-go="alerts"><span data-icon="alerts"></span><span>Cần bổ sung<strong id="stat-restock">—</strong><small id="stock-summary"></small></span></button>
+ </div>
+ <div class="dashboard-columns">
+  <section class="panel stock-chart">
+   <div class="panel-toolbar"><h2>Tồn kho theo sản phẩm</h2><select aria-label="Thứ tự biểu đồ tồn kho" id="stock-chart-sort"><option value="stock-down">Tồn nhiều nhất</option><option value="stock-up">Tồn ít nhất</option><option value="sku">Theo mã SKU</option></select></div>
+   <div id="stock-plot"></div>
+   <div class="keys"><span>Đủ hàng</span><span>Sắp hết</span><span>Hết hàng</span><span>Tồn cao</span></div>
+  </section>
+  <section class="panel"><div class="panel-toolbar"><h2>Trạng thái đơn hàng</h2><button class="plain" data-icon="arrow" aria-label="Xem thống kê đơn hàng" data-go="sales"></button></div>
+   <div id="order-ring"></div><p id="pending-age" class="muted" hidden></p>
+  </section>
+  <section class="panel recent"><div class="panel-toolbar"><h2>Đơn hàng gần đây</h2><button class="text-button" data-go="orders">Xem tất cả →</button></div><div id="overview"></div></section>
+  <section class="panel"><div class="panel-toolbar"><h2>Hàng cần bổ sung</h2><button class="text-button" data-go="alerts">Xem tất cả →</button></div><div id="attention-list"></div></section>
+ </div>
+ <p id="dashboard-time" class="muted"></p>
 </section>
-<section id="products-view" class="product-layout"><div class="panel"><div class="panel-toolbar"><div><h2>Danh sách sản phẩm</h2><span id="product-count" class="muted">Đang tải dữ liệu…</span></div><input id="search" type="search" placeholder="Tìm tên hoặc mã SKU…" aria-label="Tìm sản phẩm"></div><div class="table-scroll"><table><thead><tr><th>Sản phẩm</th><th>Đơn giá</th><th>Tồn kho</th><th>Thao tác</th></tr></thead><tbody id="product-rows"></tbody></table></div><div class="table-footer"><span id="product-page-label">Giá niêm yết bằng VNĐ</span><div><button id="products-prev" class="text-button">Trước</button><button id="products-next" class="text-button">Sau</button></div><button class="text-button" id="refresh">↻ Làm mới</button></div></div>
+<section id="products-view" class="product-layout"><div class="panel"><div class="panel-toolbar"><div><h2>Danh sách sản phẩm</h2><span id="product-count" class="muted">Đang tải dữ liệu…</span></div></div><div class="catalog-controls"><input id="search" type="search" placeholder="Tìm tên hoặc mã SKU…" aria-label="Tìm sản phẩm"><select id="product-level" aria-label="Lọc theo tồn kho"><option value="">Tất cả mức tồn</option><option value="ok">Đủ hàng</option><option value="low">Sắp hết</option><option value="out">Hết hàng</option><option value="high">Tồn cao</option><option value="off">Ngừng bán</option></select>
+<select id="product-sort" aria-label="Sắp xếp sản phẩm"><option value="sku">Theo mã SKU</option><option value="name">Tên A – Z</option><option value="stock-down">Tồn giảm dần</option><option value="stock-up">Tồn tăng dần</option><option value="price-up">Giá tăng dần</option><option value="price-down">Giá giảm dần</option></select></div><div class="table-scroll"><table><thead><tr><th>Sản phẩm</th><th>Đơn giá</th><th>Tồn kho</th><th>Thao tác</th></tr></thead><tbody id="product-rows"></tbody></table></div><div class="table-footer"><span id="product-page-label">Giá niêm yết bằng VNĐ</span><div><button id="products-prev" class="text-button">Trước</button><button id="products-next" class="text-button">Sau</button></div><button class="text-button" data-icon="refresh" id="refresh">Làm mới</button></div></div>
 <aside class="panel cart" id="cart-panel"><div class="cart-heading"><div><p class="eyebrow">ĐƠN HÀNG MỚI</p><h2>Phiếu đặt hàng</h2></div><span id="cart-count" class="count">0</span></div><div id="cart-items"></div><label for="customer-select">Sổ khách hàng</label><select id="customer-select"><option value="">Khách lẻ</option></select><label for="customer">Tên khách hàng</label><input id="customer" maxlength="100" placeholder="Nhập tên khách hàng" autocomplete="name"><div class="cart-total"><span>Tạm tính</span><strong id="cart-total">0 ₫</strong></div><button class="primary full" id="submit-order">Kiểm tra đơn hàng</button><p id="draft-message" class="muted" role="status"></p><p class="cart-hint">Tồn kho được kiểm tra và trừ khi đơn được chấp nhận. Giá cuối cùng do hệ thống xác nhận.</p></aside></section>
-<section id="orders-view" class="panel" hidden><div class="panel-toolbar"><div><h2>Lịch sử đơn hàng</h2><span class="muted">Tìm theo tên khách hoặc mã đơn · Nhấn mã đơn để xem chi tiết</span></div><button class="secondary" id="refresh-orders">↻ Làm mới</button></div><form id="order-filters" class="filter-bar"><label>Từ khóa<input id="order-query" type="search" maxlength="100" placeholder="Tên khách hoặc mã đơn…"></label><label>Trạng thái<select id="order-status"><option value="">Tất cả trạng thái</option value="Pending">Đang xác nhận</option><option value="Accepted">Đã chấp nhận</option><option value="Rejected">Đã từ chối</option><option value="Cancelling">Đang hoàn kho</option><option value="Cancelled">Đã hủy</option></select></label><label>Số dòng<select id="order-size"><option value="10">10 / trang</option><option value="25">25 / trang</option><option value="50">50 / trang</option></select></label><button class="primary" type="submit">Áp dụng</button><button class="secondary" id="clear-filters" type="button">Xóa lọc</button></form><p id="order-results" class="results-caption" role="status"></p><div class="table-scroll"><table><thead><tr><th>Mã đơn / thời gian</th><th>Khách hàng</th><th>Trạng thái</th><th>Giá trị chấp nhận</th><th>Ghi chú</th></tr></thead><tbody id="order-rows"></tbody></table></div><div class="pagination"><button id="orders-prev" class="secondary">Trước</button><span id="orders-page" aria-live="polite"></span><button id="orders-next" class="secondary">Sau</button></div></section>
-<section id="workspace-view" hidden></section><footer><span>Stockflow · Hệ thống quản lý tồn kho đa dịch vụ</span><span id="connection">Đang kết nối…</span></footer></main></div>
+<section id="orders-view" class="panel" hidden><div class="panel-toolbar"><div><h2>Lịch sử đơn hàng</h2><span class="muted">Tìm theo tên khách hoặc mã đơn · Nhấn mã đơn để xem chi tiết</span></div><button class="secondary" data-icon="refresh" id="refresh-orders">Làm mới</button></div><form id="order-filters" class="filter-bar"><label>Từ khóa<input id="order-query" type="search" maxlength="100" placeholder="Tên khách hoặc mã đơn…"></label><label>Trạng thái<select id="order-status"><option value="">Tất cả trạng thái</option value="Pending">Đang xác nhận</option><option value="Accepted">Đã chấp nhận</option><option value="Rejected">Đã từ chối</option><option value="Cancelling">Đang hoàn kho</option><option value="Cancelled">Đã hủy</option></select></label><label>Sắp xếp<select id="order-sort"><option value="newest">Mới nhất</option><option value="oldest">Cũ nhất</option></select></label><label>Số dòng<select id="order-size"><option value="10">10 / trang</option><option value="25">25 / trang</option><option value="50">50 / trang</option></select></label><button class="primary" type="submit">Áp dụng</button><button class="secondary" id="clear-filters" type="button">Xóa lọc</button></form><p id="order-results" class="results-caption" role="status"></p><div class="table-scroll"><table><thead><tr><th>Mã đơn / thời gian</th><th>Khách hàng</th><th>Trạng thái</th><th>Giá trị chấp nhận</th><th>Ghi chú</th></tr></thead><tbody id="order-rows"></tbody></table></div><div class="pagination"><button id="orders-prev" class="secondary">Trước</button><span id="orders-page" aria-live="polite"></span><button id="orders-next" class="secondary">Sau</button></div></section>
+<section id="workspace-view" hidden></section><footer><span>Stockflow · Hệ thống quản lý tồn kho đa dịch vụ</span></footer></main></div>
 <dialog id="action-dialog" aria-labelledby="action-title"></dialog><dialog id="password-dialog" aria-labelledby="password-title"><form id="password-form">
 <div class="dialog-heading"><h2 id="password-title">Đổi mật khẩu</h2><button type="button" data-close aria-label="Đóng">×</button></div>
 <p class="password-help">Sau khi đổi, tất cả phiên đăng nhập của tài khoản sẽ kết thúc. Giỏ nháp trên trình duyệt vẫn được giữ.</p>

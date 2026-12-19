@@ -15,7 +15,11 @@ Dự án độc lập cho đề tài **Order Service gọi Inventory Service qua
 | Thống kê | Nhập – xuất – tồn, Thống kê đơn hàng. Cả hai có lọc theo ngày và xuất Excel |
 | Hệ thống | Quản lý nhân viên, Nhật ký hoạt động, Trạng thái dịch vụ, Cài đặt |
 
-Chọn tên nhóm để thu gọn hoặc mở rộng. Trên màn hình nhỏ, dùng nút Menu. Danh sách hiển thị tùy quyền của tài khoản.
+Chọn tên nhóm để đóng hoặc mở nhóm. Nút bên trái thanh trên cùng thu gọn menu thành các biểu tượng trên máy tính và mở ngăn điều hướng trên điện thoại. Các mục hiển thị theo quyền tài khoản.
+
+- **Tổng quan** hiển thị tối đa 8 mã đang bán theo thứ tự đã chọn. Nhấn cột để xem lịch sử tồn, nhấn trạng thái cạnh biểu đồ tròn để lọc đơn hàng. Chuông mở các cảnh báo tồn thấp, hết hàng và tồn cao.
+- **Sản phẩm** hỗ trợ tìm không dấu theo tên, SKU và danh mục. Có thể kết hợp mức tồn với thứ tự theo tên, lượng tồn hoặc giá.
+- **Danh sách đơn hàng** hỗ trợ lọc, xếp từ cũ đến mới hoặc ngược lại trước khi phân trang. Các bảng chi tiết chuyển thành thẻ khi chiều rộng màn hình tối đa 600 px.
 
 ## Chạy trên máy
 
@@ -49,7 +53,7 @@ Nếu NuGet treo do đường truyền IPv6/HTTP2, thử thêm biến môi trư�
 
 ## Đổi mật khẩu
 
-Sau khi đăng nhập, chọn **Đổi mật khẩu** ở thanh trên cùng. Nhập mật khẩu hiện tại, mật khẩu mới 12–128 ký tự và xác nhận lại. Mật khẩu mới phải khác mật khẩu hiện tại và không chỉ gồm khoảng trắng. Đổi thành công sẽ đăng xuất mọi phiên của tài khoản; đăng nhập lại bằng mật khẩu mới. Giỏ nháp trên trình duyệt được giữ. Năm lần nhập sai mật khẩu hiện tại sẽ khóa thao tác xác thực trong 5 phút.
+Sau khi đăng nhập, chọn ảnh đại diện ở góc phải rồi chọn **Đổi mật khẩu**. Nhập mật khẩu hiện tại, mật khẩu mới 12–128 ký tự và xác nhận lại. Mật khẩu mới phải khác mật khẩu hiện tại và không chỉ gồm khoảng trắng. Đổi thành công sẽ đăng xuất mọi phiên của tài khoản; đăng nhập lại bằng mật khẩu mới. Giỏ nháp trên trình duyệt được giữ. Năm lần nhập sai mật khẩu hiện tại sẽ khóa thao tác xác thực trong 5 phút.
 
 Mật khẩu mới chỉ lưu dạng hash trong Order DB, không ghi trở lại file bootstrap. Khởi động lại và sao lưu/khôi phục giữ mật khẩu đã đổi. Hãy tự lưu mật khẩu mới an toàn; quản trị viên khác có thể đặt lại mật khẩu trong **Quản lý nhân viên**. Thao tác này thu hồi phiên hiện có.
 
@@ -86,7 +90,7 @@ python3 scripts/test_bootstrap.py
 node scripts/test_draft.mjs
 ```
 
-Script khởi động hai tiến trình .NET thật trên cổng tạm, dùng gRPC thật và hai database tạm. Bộ kiểm tra hiện định nghĩa 123 ca về nghiệp vụ, cạnh tranh tồn, retry, dữ liệu sau restart, tìm kiếm/lịch sử, đăng nhập/phân quyền, sản phẩm ngừng bán, khóa gRPC, nâng cấp schema, danh tính người thao tác, thống kê, đổi mật khẩu/thu hồi phiên và sao lưu/khôi phục cả hai dịch vụ. **99/99 ca đã chạy đạt**; chi tiết kết quả được ghi trong [verification.md](docs/verification.md). Kiểm tra giỏ nháp cần Node.js và không cài thêm thư viện. `test_bootstrap.py` chạy runner trên dữ liệu mới, đăng nhập cả ba vai trò, rồi kiểm tra khởi động lại không tạo trùng dữ liệu. Các kiểm thử dùng thư mục và cổng tạm; dữ liệu demo của bạn không bị thay đổi.
+Script khởi động hai tiến trình .NET thật trên cổng tạm, dùng gRPC thật và hai database tạm. Bộ kiểm tra hiện định nghĩa 125 ca về nghiệp vụ, cạnh tranh tồn, retry, dữ liệu sau restart, tìm kiếm/lịch sử, đăng nhập/phân quyền, sản phẩm ngừng bán, khóa gRPC, nâng cấp schema, danh tính người thao tác, thống kê, đổi mật khẩu/thu hồi phiên và sao lưu/khôi phục cả hai dịch vụ. **99/99 ca đã chạy đạt**; chi tiết kết quả được ghi trong [verification.md](docs/verification.md). Kiểm tra giỏ nháp cần Node.js và không cài thêm thư viện. `test_bootstrap.py` chạy runner trên dữ liệu mới, đăng nhập cả ba vai trò, rồi kiểm tra khởi động lại không tạo trùng dữ liệu. Các kiểm thử dùng thư mục và cổng tạm; dữ liệu demo của bạn không bị thay đổi.
 
 ## API
 
@@ -113,7 +117,7 @@ Script khởi động hai tiến trình .NET thật trên cổng tạm, dùng gR
 | GET | `/services`, `/activity` | Admin theo dõi dịch vụ và hoạt động |
 | PATCH | `/settings` | Admin đổi name, low, high |
 | GET | `/orders` | 100 đơn gần nhất (giữ tương thích) |
-| GET | `/orders/search` | q, status, page, pageSize; trả items, total, totalAll, page, pageSize |
+| GET | `/orders/search` | q, status, sort, page, pageSize. Trả items, total, totalAll, page, pageSize |
 | GET | `/products/{id}/movements` | Lịch sử nhập/trừ có tài khoản; page và pageSize |
 | GET | `/products/{id}/events` | Nhật ký tạo/sửa/điều chỉnh gồm trước/sau và tài khoản; page và pageSize |
 | POST | `/products` | Admin/Warehouse tạo sản phẩm qua Inventory gRPC |
@@ -138,7 +142,7 @@ HTTP 401: cần đăng nhập; 403: thiếu quyền; 400 cũng có thể do CSRF
 
 HTTP 201: đã tạo đơn có kết quả nghiệp vụ, **phải đọc trường status** để phân biệt Accepted/Rejected. HTTP 202: Pending, tiếp tục tra cứu theo Location. Gửi lại cùng tài khoản, key và nội dung trả cùng đơn; cùng key nhưng khác nội dung trả 409. HTTP 400: dữ liệu không hợp lệ; 404: không tìm thấy; 503: Inventory chưa sẵn sàng cho thao tác sản phẩm. Giá tiền là số nguyên VNĐ, do Inventory xác nhận; tổng tiền chỉ tính cho đơn Accepted.
 
-Tra cứu nâng cao: `/orders/search?q=An&status=Accepted&page=1&pageSize=10`. Tìm kiếm chuỗi con không phân biệt hoa/thường (kể cả tiếng Việt), có phân biệt dấu; `%` và `_` được tìm như ký tự thường. Bỏ status để lấy mọi trạng thái. q tối đa 100 ký tự, page từ 1 đến 1.000.000, pageSize từ 1 đến 100; sai giới hạn trả 400. Count và items được đọc từ cùng snapshot trong một request; khi có đơn mới giữa hai lần xem trang, vị trí có thể dịch chuyển vì sử dụng offset pagination.
+Tra cứu nâng cao với `/orders/search?q=An&status=Accepted&sort=oldest&page=1&pageSize=10`. Dùng `sort=oldest` để lấy đơn cũ nhất trước hoặc `sort=newest` (mặc định) để lấy đơn mới nhất trước. Tìm kiếm chuỗi con không phân biệt hoa/thường (kể cả tiếng Việt), có phân biệt dấu; `%` và `_` được tìm như ký tự thường. Bỏ status để lấy mọi trạng thái. q tối đa 100 ký tự, page từ 1 đến 1.000.000, pageSize từ 1 đến 100; sai giới hạn trả 400. Count và items được đọc từ cùng snapshot trong một request; khi có đơn mới giữa hai lần xem trang, vị trí có thể dịch chuyển vì sử dụng offset pagination.
 
 Hợp đồng đầy đủ: [inventory.proto](src/Inventory.Contracts/Protos/inventory.proto).
 

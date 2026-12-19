@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 385" fill="none">
+<defs>
+ <pattern id="floor" width="100" height="50" patternUnits="userSpaceOnUse"><path d="M0 25 50 0l50 25-50 25Z" stroke="#82e9cd" opacity=".18"/></pattern>
+ <linearGradient id="fade" x2="0" y2="1"><stop stop-color="#ffffff" stop-opacity="0"/><stop offset=".42" stop-color="#fff"/><stop offset="1" stop-color="white" stop-opacity=".03"/></linearGradient>
+ <mask id="mask"><rect width="660" height="385" fill="url(#fade)"/></mask>
+ <g id="box">
+  <path fill="#ffefc6" d="m0 0 76-38 76 38-76 38z"/>
+  <path fill="#fac480" d="m0 0 76 38v80L0 80z"/>
+  <path fill="#dc9058" d="m152 0-76 38v80l76-38z"/>
+  <path fill="#fff8e8" d="m29-14 17-9 77 38-18 9z"/>
+  <path fill="#efcf9c" d="m105 24 18-9v27l-18 9z"/>
+  <g transform="matrix(1 .5 0 1 13 40)"><rect width="36" height="24" rx="2" fill="#fff9e7"/><path stroke="#75542f" stroke-width="2" d="M6 6v12M9 6v12M15 6v12M20 6v12M23 6v12M29 6v12"/></g>
+ </g>
+ <g id="crate">
+  <path fill="#a9f4d9" d="m0 0 76-38 76 38-76 38z"/>
+  <path fill="#41c59f" d="m0 0 76 38v80L0 80z"/>
+  <path fill="#148c79" d="m152 0-76 38v80l76-38z"/>
+  <path fill="#d3ffea" d="m29-14 17-9 77 38-18 9z"/>
+  <path fill="#6cd9b3" d="m105 24 18-9v27l-18 9z"/>
+  <path stroke="#e8fff7" stroke-width="4" stroke-linecap="round" d="M20 40v23m-6-20 6-5 6 11m13 1v23m-6-21 6-4 6 11"/>
+ </g>
+</defs>
+<rect width="660" height="385" fill="url(#floor)" mask="url(#mask)"/>
+<path d="m71 213 253 129 239-119 73 36m-430-57L88 146l147-74" stroke="#83e6c2" stroke-width="2" stroke-dasharray="4 6"/>
+<path d="m99 228 237 119 221-111-238-120z" fill="#022e2c" opacity=".46"/>
+<path d="m141 213 168-84 178 89-169 84z" fill="#99ead0"/>
+<path d="m141 213 177 89v18l-177-89z" fill="#6ebda9"/>
+<path d="m487 218-169 84v18l169-84z" fill="#358c7b"/>
+<path d="m159 230 55 28m28 14 56 28m42 0 51-26m22-10 56-28" stroke="#0b554d" stroke-width="8"/>
+<use href="#box" x="237" y="60"/><use href="#crate" x="158" y="100"/><use href="#box" x="316" y="100"/><use href="#box" x="237" y="141"/><use href="#crate" x="237" y="57"/>
+<g transform="translate(484 57) skewY(17)">
+ <rect width="107" height="84" rx="12" fill="#d8fff4"/>
+ <rect x="16" y="16" width="51" height="6" rx="3" fill="#6aa699"/>
+ <path stroke="#0b966e" stroke-width="11" d="M22 68V50m21 18V40m21 28V48m21 20V26"/>
+</g>
+<g transform="translate(57 230) scale(.7)"><use href="#box"/></g>
+<g transform="translate(456 252) scale(.62)"><use href="#crate"/></g>
+<circle cx="127" cy="79" r="30" fill="#17c698" stroke="#b3ffdd" stroke-width="3"/>
+<path d="m114 78 10 10 18-20" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
