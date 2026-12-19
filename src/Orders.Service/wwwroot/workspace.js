@@ -411,7 +411,7 @@ export function createWorkspace({$,node,button,api,labels,money,roleNames,notice
   }
   actions.append(button('＋ Thêm nhân viên','primary',()=>open()));
   area.replaceChildren(grid('Tài khoản',['Tài khoản','Vai trò','Trạng thái','Thao tác'],rows,r=>[
-   r.username,roleNames[r.role],!r.enabled?badge('Đã khóa','out'):r.lockedUntil>Date.now()?badge('Tạm khóa đến '+date(r.lockedUntil),'low'):badge('Hoạt động'),
+   r.username,roleNames[r.role],!r.enabled?badge('Đã khóa','out'):badge('Hoạt động'),
    r.id===user().id?'Bạn':edit('Cập nhật',()=>open(r))
   ],selector('Mọi vai trò',roleNames,r=>r.role)));
  }

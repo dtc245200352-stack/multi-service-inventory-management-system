@@ -41,7 +41,7 @@
 
 - Build đạt, 0 warning và 0 error; cú pháp JavaScript/Python hợp lệ.
 - Bộ tích hợp **99/99 ca đạt**, gồm 81 ca cũ và 18 ca mới: CSRF, xác thực, đầu vào, chống giả đối tượng, sai mật khẩu hiện tại, thu hồi hai phiên, giữ phiên tài khoản khác, từ chối mật khẩu cũ, đăng nhập bằng mật khẩu mới và lưu hash.
-- Khởi động lại giữ mật khẩu mới; 5 lần sai khóa cả đăng nhập và đổi mật khẩu; hết thời gian khóa dùng lại được.
+- Khởi động lại giữ mật khẩu mới. Sau 6 lần nhập sai liên tiếp, người dùng vẫn có thể đăng nhập và đổi mật khẩu ngay khi nhập đúng.
 - Hai phiên đổi đồng thời: đúng một lần thành công, mật khẩu thắng dùng được; cả ba vai trò tự đổi mật khẩu theo cùng quy tắc.
 - Sao lưu/khôi phục sau khi đổi mật khẩu cả ba tài khoản giữ đúng hash mới, dù file bootstrap còn chứa mật khẩu khởi tạo.
 - Kiểm thử module giỏ nháp đạt. Dữ liệu kiểm thử nằm trong thư mục tạm, không thay mật khẩu dữ liệu demo.
@@ -88,7 +88,7 @@
 - **59/59 ca tích hợp đã đạt** với REST/gRPC/SQLite thật: gồm 37 ca trước, 19 ca đăng nhập/phân quyền/sửa sản phẩm và 3 ca bảo vệ gRPC/phiên/nâng cấp schema.
 - Kiểm chứng người chưa đăng nhập bị 401; ghi thiếu CSRF bị 400; Sales không sửa kho; Warehouse không sửa danh mục/tạo đơn; Admin sửa danh mục; quyền được kiểm tra bằng HTTP trực tiếp.
 - Sửa tên/giá không đổi tồn; version cũ bị từ chối; sản phẩm ngừng bán không trừ hàng; đơn đã tạo vẫn giữ tên/giá cũ; mở bán lại được; key tạo đơn tách theo tài khoản.
-- Kiểm chứng hash mật khẩu, hết hạn phiên, đăng xuất, khóa sau 5 lần sai và mở lại sau thời gian khóa.
+- Kiểm chứng hash mật khẩu, hết hạn phiên, đăng xuất và đăng nhập lại ngay sau nhiều lần nhập sai.
 - `node scripts/test_draft.mjs` đạt: khôi phục giỏ và yêu cầu đang chờ, tách tài khoản, dữ liệu hỏng/không hợp lệ, xóa yêu cầu đã xong. Cú pháp JavaScript và hai script Python đã kiểm tra đạt.
 - Trình duyệt: Admin đăng nhập, sửa DEMO-UI thành “Sản phẩm demo tuần 1” giá 15.000đ/ngừng bán; nút thêm bị vô hiệu hóa. Giỏ Cáp USB-C ×2 và tên khách giữ nguyên sau tải trang; xác nhận tạo đơn Accepted 300.000đ, tồn từ 50 xuống 48; đăng xuất trở về màn hình đăng nhập.
 - Viewport 390×844: trang không tràn ngang (scrollWidth = clientWidth = 390). Đã kiểm tra lại CSS cuối: thẻ sản phẩm, nút sửa/kho/lịch sử, giỏ và form hiển thị đủ, không tràn ngang. Chưa kiểm tra thiết bị di động thật.

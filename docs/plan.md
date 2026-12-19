@@ -14,7 +14,7 @@ Các ngày dưới đây là mốc phân bổ công việc, không phải lịch
 | 04/12 | Quản lý sản phẩm: tạo, sửa tên/giá, ngừng/mở bán, tìm và phân trang | Đã triển khai; API kiểm tra phiên bản và chặn sản phẩm ngừng bán |
 | 05/12 | Giỏ nháp, kiểm tra biểu mẫu, xác nhận đơn, thử lại không tạo trùng | Đã triển khai; kiểm tra module và thao tác lưu giỏ sau tải trang đạt |
 | 06/12 | Giao diện màn hình nhỏ, trạng thái tải/lỗi/rỗng | Đã triển khai; đã kiểm tra hình ảnh cuối ở viewport 390px, thẻ sản phẩm/giỏ không tràn ngang |
-| 07/12 | Đăng nhập/đăng xuất, hash mật khẩu, phiên và CSRF | Đã triển khai; kiểm tra API đăng nhập, hết hạn, đăng xuất và khóa tạm đạt |
+| 07/12 | Đăng nhập/đăng xuất, hash mật khẩu, phiên và CSRF | Đã kiểm tra đăng nhập, thử lại khi sai mật khẩu, hết hạn phiên và đăng xuất |
 | 08/12 | Quyền Admin/Warehouse/Sales và bảo vệ gRPC nội bộ | Đã kiểm tra API và giao diện ba vai trò; gọi gRPC thiếu/sai khóa bị từ chối |
 | 09/12 | Kiểm tra tổng hợp, cập nhật tài liệu, commit/push GitHub | Code và tài liệu đã hoàn thiện; build không lỗi/cảnh báo; 59/59 ca tích hợp đạt |
 

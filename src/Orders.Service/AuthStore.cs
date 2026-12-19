@@ -23,8 +23,7 @@ public sealed partial class AuthStore
         using var db = Open();
         using var schema = Command(db, """
             CREATE TABLE IF NOT EXISTS StaffUsers(Id TEXT PRIMARY KEY,Username TEXT NOT NULL UNIQUE,
-              PasswordHash TEXT NOT NULL,Role TEXT NOT NULL CHECK(Role IN ('Admin','Warehouse','Sales')),
-              FailedAttempts INTEGER NOT NULL DEFAULT 0,LockedUntil INTEGER NOT NULL DEFAULT 0);
+              PasswordHash TEXT NOT NULL,Role TEXT NOT NULL CHECK(Role IN ('Admin','Warehouse','Sales')));
             CREATE TABLE IF NOT EXISTS StaffSessions(Id TEXT PRIMARY KEY,UserId TEXT NOT NULL REFERENCES StaffUsers(Id),ExpiresAt INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS IX_SessionExpiry ON StaffSessions(ExpiresAt);
             """);
@@ -53,25 +52,18 @@ public sealed partial class AuthStore
     public StaffLogin? Login(string username, string password)
     {
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
-        using var select = Command(db, "SELECT Id,Username,PasswordHash,Role,FailedAttempts,LockedUntil FROM StaffUsers WHERE Username=$name AND Id NOT IN (SELECT Id FROM DisabledStaff)", ("$name", username)); select.Transaction = tx;
-        StaffUser? user = null; string hash = dummyHash; int failures = 0; long locked = 0;
+        using var select = Command(db, "SELECT Id,Username,PasswordHash,Role FROM StaffUsers WHERE Username=$name AND Id NOT IN (SELECT Id FROM DisabledStaff)", ("$name", username)); select.Transaction = tx;
+        StaffUser? user = null; string hash = dummyHash;
         using (var reader = select.ExecuteReader()) if (reader.Read())
         {
             user = new(reader.GetString(0), reader.GetString(1), reader.GetString(3)); hash = reader.GetString(2);
-            failures = reader.GetInt32(4); locked = reader.GetInt64(5);
         }
         var result = hasher.VerifyHashedPassword(username, hash, password);
-        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if (user is null || locked > now) return null;
-        if (locked != 0) failures = 0;
-        var success = result != PasswordVerificationResult.Failed;
-        failures = success ? 0 : failures + 1;
-        using var update = Command(db, "UPDATE StaffUsers SET FailedAttempts=$fail,LockedUntil=$locked WHERE Id=$id",
-            ("$id", user.Id), ("$fail", failures), ("$locked", failures >= 5 ? now + 300 : 0L)); update.Transaction = tx; update.ExecuteNonQuery();
+        if (user is null || result == PasswordVerificationResult.Failed) return null;
         // Issue the session under the same write lock as credential verification.
         // Otherwise a concurrent password change could be followed by an old-password session.
-        var session = success ? CreateSession(db, tx, user) : null;
-        tx.Commit(); return session is null ? null : new(user, session);
+        var session = CreateSession(db, tx, user);
+        tx.Commit(); return new(user, session);
     }
     private static string CreateSession(SqliteConnection db, SqliteTransaction tx, StaffUser user)
     {
@@ -84,28 +76,20 @@ public sealed partial class AuthStore
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         using var select = Command(db, """
-            SELECT u.Id,u.Username,u.PasswordHash,u.FailedAttempts,u.LockedUntil
+            SELECT u.Id,u.Username,u.PasswordHash
             FROM StaffSessions s JOIN StaffUsers u ON u.Id=s.UserId
             WHERE s.Id=$session AND s.ExpiresAt>$now AND u.Id NOT IN (SELECT Id FROM DisabledStaff)
             """, ("$session", sessionId), ("$now", now));
         select.Transaction = tx;
-        string id, username, hash; int failures; long locked;
+        string id, username, hash;
         using (var reader = select.ExecuteReader())
         {
             if (!reader.Read()) return false;
             id = reader.GetString(0); username = reader.GetString(1); hash = reader.GetString(2);
-            failures = reader.GetInt32(3); locked = reader.GetInt64(4);
         }
-        if (locked > now) return false;
-        if (locked != 0) failures = 0;
         if (hasher.VerifyHashedPassword(username, hash, currentPassword) == PasswordVerificationResult.Failed)
-        {
-            failures++;
-            using var failed = Command(db, "UPDATE StaffUsers SET FailedAttempts=$fail,LockedUntil=$locked WHERE Id=$id",
-                ("$id", id), ("$fail", failures), ("$locked", failures >= 5 ? now + 300 : 0L));
-            failed.Transaction = tx; failed.ExecuteNonQuery(); tx.Commit(); return false;
-        }
-        using var update = Command(db, "UPDATE StaffUsers SET PasswordHash=$hash,FailedAttempts=0,LockedUntil=0 WHERE Id=$id",
+            return false;
+        using var update = Command(db, "UPDATE StaffUsers SET PasswordHash=$hash WHERE Id=$id",
             ("$id", id), ("$hash", hasher.HashPassword(username, newPassword)));
         update.Transaction = tx; update.ExecuteNonQuery();
         using var revoke = Command(db, "DELETE FROM StaffSessions WHERE UserId=$id", ("$id", id));

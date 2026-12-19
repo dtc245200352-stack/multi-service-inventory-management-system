@@ -51,9 +51,9 @@ Hai tiến trình chạy localhost; gRPC HTTP/2 không TLS chỉ dành cho demo 
 
 ## Xác thực và phân quyền
 
-Order DB bổ sung StaffUsers (Id, Username, PasswordHash, Role, FailedAttempts, LockedUntil) và StaffSessions (Id, UserId, ExpiresAt). Mật khẩu dùng ASP.NET Identity PasswordHasher; cookie được ASP.NET Data Protection bảo vệ. Khóa Data Protection lưu dưới thư mục data/orders/keys, quyền thư mục 0700 trên Unix; data/ không được commit.
+Order DB bổ sung StaffUsers (Id, Username, PasswordHash, Role) và StaffSessions (Id, UserId, ExpiresAt). Mật khẩu dùng ASP.NET Identity PasswordHasher; cookie được ASP.NET Data Protection bảo vệ. Khóa Data Protection lưu dưới thư mục data/orders/keys, quyền thư mục 0700 trên Unix; data/ không được commit.
 
-Phiên có thời hạn 8 giờ; mỗi request kiểm tra phiên và vai trò hiện hành trong database. Đăng xuất xóa phiên phía server nên bản sao cookie cũ cũng bị từ chối. Sau 5 lần sai mật khẩu, tài khoản bị khóa 5 phút. Cookie HttpOnly, SameSite=Strict; thao tác ghi kiểm tra CSRF token. Bản demo localhost dùng HTTP nên chưa có bảo mật đường truyền như HTTPS.
+Phiên có thời hạn 8 giờ; mỗi request kiểm tra phiên và vai trò hiện hành trong database. Đăng xuất xóa phiên phía server nên bản sao cookie cũ cũng bị từ chối. Nhập sai mật khẩu không khóa tài khoản. Quản trị viên có thể vô hiệu hóa tài khoản qua DisabledStaff. Cookie HttpOnly, SameSite=Strict; thao tác ghi kiểm tra CSRF token. Bản demo localhost dùng HTTP nên chưa có bảo mật đường truyền như HTTPS.
 
 - Admin quản lý toàn bộ nghiệp vụ, nhân viên và cài đặt.
 - Warehouse quản lý sản phẩm, danh mục, nhà cung cấp và chứng từ kho, chỉ đọc đơn.
@@ -94,7 +94,7 @@ Tài liệu gốc: [SQLite Backup API](https://www.sqlite.org/backup.html) và [
 
 POST /auth/password yêu cầu phiên hợp lệ và CSRF; đối tượng đổi lấy từ session, không nhận userId từ client. Mật khẩu hiện tại được xác minh bằng PasswordHasher, mật khẩu mới 12–128 ký tự và khác mật khẩu cũ. Cập nhật hash và xóa mọi StaffSessions của tài khoản nằm trong cùng transaction ghi. Kiểm tra lại session bên trong transaction ngăn yêu cầu đang chờ ghi đè kết quả của một lần đổi khác. Xác minh đăng nhập và tạo session cũng dùng cùng transaction, tránh cấp phiên bằng mật khẩu cũ sau khi đổi.
 
-Sai mật khẩu hiện tại dùng chung bộ đếm khóa tạm với đăng nhập (5 lần, 5 phút). Không tự cập nhật file bootstrap: database là nguồn xác thực cho tài khoản đã có. Backup giữ hash hiện tại; restore giữ mật khẩu đã đổi và xóa các phiên cũ.
+Nếu mật khẩu hiện tại không đúng, người dùng có thể thử lại ngay. Không tự cập nhật file bootstrap: database là nguồn xác thực cho tài khoản đã có. Backup giữ hash hiện tại; restore giữ mật khẩu đã đổi và xóa các phiên cũ.
 
 ## Phiếu kho và đối chiếu
 

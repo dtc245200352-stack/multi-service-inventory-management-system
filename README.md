@@ -78,7 +78,7 @@ Công cụ giữ tài khoản, cấu hình và các giao dịch cũ. Chạy lạ
 
 ## Đổi mật khẩu
 
-Sau khi đăng nhập, chọn ảnh đại diện ở góc phải rồi chọn **Đổi mật khẩu**. Nhập mật khẩu hiện tại, mật khẩu mới 12–128 ký tự và xác nhận lại. Mật khẩu mới phải khác mật khẩu hiện tại và không chỉ gồm khoảng trắng. Đổi thành công sẽ đăng xuất mọi phiên của tài khoản; đăng nhập lại bằng mật khẩu mới. Giỏ nháp trên trình duyệt được giữ. Năm lần nhập sai mật khẩu hiện tại sẽ khóa thao tác xác thực trong 5 phút.
+Sau khi đăng nhập, chọn ảnh đại diện ở góc phải rồi chọn **Đổi mật khẩu**. Nhập mật khẩu hiện tại, mật khẩu mới 12–128 ký tự và xác nhận lại. Mật khẩu mới phải khác mật khẩu hiện tại và không chỉ gồm khoảng trắng. Đổi thành công sẽ đăng xuất mọi phiên của tài khoản; đăng nhập lại bằng mật khẩu mới. Giỏ nháp trên trình duyệt được giữ. Nếu nhập sai mật khẩu hiện tại, bạn có thể thử lại ngay.
 
 Mật khẩu mới chỉ lưu dạng hash trong Order DB, không ghi trở lại file bootstrap. Khởi động lại và sao lưu/khôi phục giữ mật khẩu đã đổi. Hãy tự lưu mật khẩu mới an toàn; quản trị viên khác có thể đặt lại mật khẩu trong **Quản lý nhân viên**. Thao tác này thu hồi phiên hiện có.
 
@@ -88,7 +88,7 @@ Mật khẩu mới chỉ lưu dạng hash trong Order DB, không ghi trở lại
 - Nhật ký tạo/sửa sản phẩm gồm tài khoản và giá trị trước/sau; lịch sử kho ghi người thực hiện; đơn lưu người tạo và lịch sử trạng thái.
 - Công cụ sao lưu đồng bộ hai database, kiểm tra checksum và khôi phục sang thư mục mới; có hướng dẫn demo độc lập.
 - Danh sách sản phẩm, tìm kiếm và phân trang trên giao diện; tạo/sửa tên và giá, ngừng bán/mở bán lại; điều chỉnh tồn có kiểm tra phiên bản.
-- Đăng nhập/đăng xuất, ba vai trò nhân viên; phiên 8 giờ, khóa tạm 5 phút sau 5 lần đăng nhập sai, CSRF cho thao tác ghi.
+- Đăng nhập và đăng xuất, ba vai trò nhân viên, phiên 8 giờ và CSRF cho thao tác ghi. Quản trị viên có thể khóa hoặc mở lại tài khoản nhân viên.
 - Giỏ nháp riêng theo tài khoản, giữ sau khi tải lại trang; xem lại đơn trước khi xác nhận. Giữ khóa chống trùng để thử lại yêu cầu chưa rõ kết quả.
 - Giao diện thích ứng màn hình nhỏ; sản phẩm ngừng bán bị chặn cả ở server.
 - Client tạo đơn một hoặc nhiều sản phẩm.

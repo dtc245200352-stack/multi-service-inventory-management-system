@@ -155,10 +155,10 @@ public sealed partial class AuthStore
     public object Staff()
     {
         using var db = Open();
-        using var cmd = Command(db, "SELECT Id,Username,Role,Id NOT IN (SELECT Id FROM DisabledStaff),LockedUntil FROM StaffUsers ORDER BY Username");
+        using var cmd = Command(db, "SELECT Id,Username,Role,Id NOT IN (SELECT Id FROM DisabledStaff) FROM StaffUsers ORDER BY Username");
         using var r = cmd.ExecuteReader(); var rows = new List<object>();
         while (r.Read()) rows.Add(new { Id = r.GetString(0), Username = r.GetString(1), Role = r.GetString(2),
-            Enabled = r.GetBoolean(3), LockedUntil = r.GetInt64(4) * 1000 });
+            Enabled = r.GetBoolean(3) });
         return rows;
     }
 
@@ -185,7 +185,7 @@ public sealed partial class AuthStore
             throw new BusinessError(400, "Tài khoản cần 3–40 ký tự chữ không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới.");
         using var cmd = Command(db, id == null ?
             "INSERT INTO StaffUsers(Id,Username,Role,PasswordHash) VALUES($id,$name,$role,$hash)" :
-            "UPDATE StaffUsers SET Role=$role,PasswordHash=COALESCE($hash,PasswordHash),FailedAttempts=0,LockedUntil=0 WHERE Id=$id",
+            "UPDATE StaffUsers SET Role=$role,PasswordHash=COALESCE($hash,PasswordHash) WHERE Id=$id",
             ("$id", key), ("$name", username), ("$role", input.Role),
             ("$hash", input.Password == null ? DBNull.Value : hasher.HashPassword(username, input.Password)));
         cmd.Transaction = tx;

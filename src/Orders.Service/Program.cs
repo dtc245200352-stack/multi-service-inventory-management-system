@@ -81,9 +81,9 @@ app.Use(async (ctx, next) => {
 app.MapGet("/auth/csrf", (HttpContext ctx, IAntiforgery antiforgery) => Results.Ok(new { token = antiforgery.GetAndStoreTokens(ctx).RequestToken })).AllowAnonymous();
 app.MapPost("/auth/login", async (LoginInput input, HttpContext ctx, AuthStore store) => {
     var username = input.Username?.Trim().ToLowerInvariant() ?? ""; var password = input.Password ?? "";
-    if (username.Length is < 1 or > 40 || password.Length is < 1 or > 128) return Results.Problem(statusCode: 401, title: "Sai tài khoản/mật khẩu hoặc tài khoản tạm khóa. Thử lại sau 5 phút nếu nhập sai nhiều lần.");
-    var login = store.Login(username, password);
-    if (login is null) return Results.Problem(statusCode: 401, title: "Sai tài khoản/mật khẩu hoặc tài khoản tạm khóa. Thử lại sau 5 phút nếu nhập sai nhiều lần.");
+    var login = username.Length is >= 1 and <= 40 && password.Length is >= 1 and <= 128
+        ? store.Login(username, password) : null;
+    if (login is null) return Results.Problem(statusCode: 401, title: "Tên đăng nhập hoặc mật khẩu không đúng.");
     var oldSession = ctx.User.FindFirst("session")?.Value; if (oldSession is not null) store.Revoke(oldSession);
     await ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, AuthStore.Principal(login.User, login.SessionId));
     return Results.Ok(login.User);
@@ -98,7 +98,7 @@ app.MapPost("/auth/password", async (PasswordChangeInput input, HttpContext ctx,
         string.IsNullOrWhiteSpace(input.NewPassword) || input.NewPassword == input.CurrentPassword)
         return Results.Problem(statusCode: 400, title: "Mật khẩu mới cần 12–128 ký tự, không chỉ gồm khoảng trắng và phải khác mật khẩu hiện tại.");
     if (!store.ChangePassword(ctx.User.FindFirst("session")!.Value, input.CurrentPassword, input.NewPassword))
-        return Results.Problem(statusCode: 400, title: "Mật khẩu hiện tại không đúng hoặc phiên/tài khoản không còn hợp lệ. Nếu nhập sai 5 lần, thử lại sau 5 phút.");
+        return Results.Problem(statusCode: 400, title: "Mật khẩu hiện tại không đúng hoặc phiên đăng nhập không còn hợp lệ.");
     await ctx.SignOutAsync();
     return Results.Ok(new { signedOut = true, message = "Đã đổi mật khẩu và đăng xuất mọi phiên của tài khoản." });
 });

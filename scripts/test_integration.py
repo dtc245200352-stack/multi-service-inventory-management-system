@@ -215,14 +215,13 @@ with tempfile.TemporaryDirectory(prefix='stockflow-test-') as temp:
             db.execute("UPDATE StaffSessions SET ExpiresAt=0 WHERE UserId=?",(warehouse['id'],))
         check(len(hashes)==3 and all('Password!2026' not in h[0] and h[0].startswith('AQAAAA') for h in hashes),'Only ASP.NET Identity password hashes are persisted')
         check(request('/auth/me',client='warehouse')[0]==401,'Expired server-side session is rejected')
-        for attempt in range(5):
-            clients['anon']['csrf']=request('/auth/csrf',client='anon')[1]['token']
-            assert request('/auth/login','POST',{'username':'sales','password':'wrong-password'},client='anon')[0]==401
-        status,_=request('/auth/login','POST',{'username':'sales','password':'Test-Only-Sales-Password!2026'},client='anon')
-        check(status==401,'Five failed logins temporarily lock the account, even for correct password')
-        with sqlite3.connect(orders_db) as db:db.execute("UPDATE StaffUsers SET LockedUntil=1 WHERE Username='sales'")
+        clients['anon']['csrf']=request('/auth/csrf',client='anon')[1]['token']
+        for _ in range(6):
+            status,error=request('/auth/login','POST',{'username':'sales','password':'wrong-password'},client='anon')
+            assert status==401 and error['title']=='Tên đăng nhập hoặc mật khẩu không đúng.'
+        check(request('/auth/me',client='anon')[0]==401,'Incorrect login attempts never issue a session')
         login('Sales')
-        check(request('/auth/me',client='sales')[0]==200,'Account becomes usable after lockout expiry')
+        check(request('/auth/me',client='sales')[0]==200,'Correct password works immediately after repeated failed logins')
         check(request('/auth/me',client='replay')[0]==401,'Copied authentication cookie cannot be replayed after logout')
         result=subprocess.run(['dotnet',str(ROOT/'tests/GrpcBoundary/bin/Debug/net10.0/GrpcBoundary.dll'),f'http://localhost:{grpc}'],env={**os.environ,'InternalServiceKey':'test-service-key-only-in-temporary-tests-2026'},capture_output=True,text=True,timeout=15)
         check(result.returncode==0,'Direct gRPC requires service credentials: '+result.stdout.strip()+result.stderr[-300:])
@@ -323,15 +322,14 @@ with tempfile.TemporaryDirectory(prefix='stockflow-test-') as temp:
         check(request('/auth/me',client='sales')[0]==200,'Restart preserves the changed password instead of reapplying bootstrap credentials')
         login('Warehouse')
         warehouse_change={'currentPassword':'wrong-current','newPassword':'Changed-Warehouse-Password!2026'}
-        for _ in range(5):
-            assert request('/auth/password','POST',warehouse_change,client='warehouse')[0]==400
+        for _ in range(6):
+            status,error=request('/auth/password','POST',warehouse_change,client='warehouse')
+            assert status==400 and error['title']=='Mật khẩu hiện tại không đúng hoặc phiên đăng nhập không còn hợp lệ.'
+        check(request('/auth/me',client='warehouse')[0]==200,'Incorrect current passwords leave the active session intact')
         warehouse_change['currentPassword']='Test-Only-Warehouse-Password!2026'
-        check(request('/auth/password','POST',warehouse_change,client='warehouse')[0]==400,'Five incorrect current passwords temporarily lock further password changes')
-        clients['anon']['csrf']=request('/auth/csrf',client='anon')[1]['token']
-        check(request('/auth/login','POST',{'username':'warehouse','password':warehouse_change['currentPassword']},client='anon')[0]==401,'Password-change failures share the login lockout counter')
-        with sqlite3.connect(service_data/'orders/orders.db') as db:
-            db.execute("UPDATE StaffUsers SET LockedUntil=1 WHERE Username='warehouse'")
-        check(request('/auth/password','POST',warehouse_change,client='warehouse')[0]==200,'Warehouse can change its password after lockout expiry')
+        login('Warehouse',alias='warehouse-second')
+        check(request('/auth/me',client='warehouse-second')[0]==200,'Password-change failures do not block sign-in')
+        check(request('/auth/password','POST',warehouse_change,client='warehouse')[0]==200,'Correct current password allows an immediate password change')
         login('Warehouse',warehouse_change['newPassword'])
         login('Sales',new_password,alias='sales-race')
         competing=[('sales','Concurrent-Sales-Password-A!2026'),('sales-race','Concurrent-Sales-Password-B!2026')]
