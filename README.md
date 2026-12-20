@@ -21,6 +21,13 @@ Chọn tên nhóm để đóng hoặc mở nhóm. Nút bên trái thanh trên c�
 - **Sản phẩm** hỗ trợ tìm không dấu theo tên, SKU và danh mục. Có thể kết hợp mức tồn với thứ tự theo tên, lượng tồn hoặc giá.
 - **Danh sách đơn hàng** hỗ trợ lọc, xếp từ cũ đến mới hoặc ngược lại trước khi phân trang. Các bảng chi tiết chuyển thành thẻ khi chiều rộng màn hình tối đa 600 px.
 
+## Thống kê, xuất Excel và in chứng từ
+
+- Trong **Thống kê**, chọn hôm nay, 7 ngày, 30 ngày, tháng này hoặc tháng trước. Với khoảng tùy chọn, nhập hai ngày rồi bấm **Xem thống kê**. Hệ thống tính cả ngày đầu và ngày cuối theo giờ địa phương.
+- **Thống kê đơn hàng** cho phép lọc theo trạng thái và chuyển biểu đồ giữa số đơn và giá trị đơn được chấp nhận. Đơn đã hủy không được cộng vào giá trị. **Nhập – xuất – tồn** cho phép lọc danh mục, xem riêng lượng nhập hoặc xuất. Chọn cột để đọc số liệu của khoảng tương ứng.
+- **Xuất Excel** lưu các dòng khớp bộ lọc và tìm kiếm trên tất cả các trang, theo thứ tự đã chọn. Hai trang thống kê có thêm dòng tổng. Các trang nhập, xuất, kiểm kê và lịch sử biến động cũng hỗ trợ xuất Excel.
+- Mở mã đơn rồi chọn **In đơn hàng**. Đơn được chấp nhận dùng giá lúc đặt. Trong kho, mở mã phiếu rồi chọn **In phiếu**. Với giao dịch bán hàng hoặc hoàn hàng, chọn **In phiếu** cạnh mã đơn để lấy đủ các dòng cùng loại của đơn đó. Hộp thoại in của trình duyệt cho phép chọn máy in hoặc lưu PDF khổ A4.
+
 ## Chạy trên máy
 
 Yêu cầu: .NET SDK 10 và Python 3.9 trở lên. Node.js cần cho bộ kiểm thử; Git cần cho công cụ đóng gói. Không cần Docker hay thư viện Python bên ngoài. Trên macOS/Linux, vào thư mục dự án bằng `cd -P <duong-dan-du-an>` trước khi restore/build để dùng đường dẫn vật lý nhất quán.

@@ -156,7 +156,10 @@ async function showOrder(id,quiet=false){
  $('order-detail').append(node('h3','','Lịch sử xử lý'));
  if(!events.length)$('order-detail').append(node('p','muted','Đơn cũ chưa có lịch sử xử lý.'));
  for(const event of events)$('order-detail').append(node('p','timeline-entry',`${new Date(event.createdAt).toLocaleString('vi-VN')} · ${labels[event.status]} · ${event.actorName||'Không ghi nhận'} — ${event.reason}`));
- if(o.status==='Accepted'&&canSell())$('order-detail').append(button('Hủy đơn và hoàn kho','secondary danger',()=>workspace.cancel(o)));
+ const actions=node('div','actions receipt-actions');
+ actions.append(workspace.printOrder(o));
+ if(o.status==='Accepted'&&canSell())actions.append(button('Hủy đơn và hoàn kho','secondary danger',()=>workspace.cancel(o)));
+ $('order-detail').append(actions);
  if(!quiet&&!$('order-dialog').open)$('order-dialog').showModal();
  }catch(error){if(epoch===authEpoch&&!quiet)notice(error.message,true);}
 }

@@ -1,0 +1,76 @@
+.period .report-filters{flex:1 0 100%;border-top:1px solid var(--line);padding-top:14px;margin-top:5px}
+.period .report-filters:empty{display:none}
+.report-filters input{flex:1;min-width:min(100%,190px)}
+.report-filters select{min-width:155px}
+.report-charts{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);gap:18px}
+.report-charts .bar{grid-template-columns:minmax(88px,105px) minmax(30px,1fr) max-content;gap:9px}
+.report-charts .chart{min-width:0}
+.report-content .metrics{margin-bottom:0}
+.report-content .metric strong{font-size:clamp(18px,1.38vw,23px)}
+.trend-heading,.trend-key,.trend-key span{display:flex;align-items:center;gap:10px}
+.trend-heading{justify-content:space-between;min-height:35px;flex-wrap:wrap}
+.trend-heading select{width:auto;font-size:12px;min-height:33px}
+.trend-key span{font-size:12px;color:var(--muted);gap:6px}
+.trend-key span:before{content:'';width:9px;height:9px;border-radius:3px;background:#14ac8c}
+.trend-key span+span:before{background:#7186df}
+.trend-frame{display:flex;gap:10px;height:152px;margin:25px 5px 32px 0}
+.trend-scale{display:flex;flex-direction:column;justify-content:space-between;text-align:right;font-size:11px;line-height:0;color:var(--muted)}
+.trend-bars{flex:1;min-width:0;display:flex;justify-content:space-around;border-bottom:1px solid var(--line);background:linear-gradient(to bottom,var(--line) 1px,transparent 1px) 0 0 / 100% 25%}
+.trend-column{position:relative;flex:1 1 0;max-width:68px;min-width:0;height:100%;display:flex;justify-content:center}
+.trend-column svg{width:100%;height:100%;fill:#14ac8c}
+.trend-column rect+rect{fill:#7186df}
+.trend-column:hover,.trend-column:focus{background:#0a826311}
+.trend-column:focus svg,.trend-column:hover svg{fill:#087862}
+.trend-column span{position:absolute;top:calc(100% + 7px);font-size:11px;color:var(--muted)}
+.trend-hint{font-size:12px;min-height:18px}
+.balance-note{font-size:12px;margin-top:-6px}
+.receipt-actions{justify-content:flex-end;margin-top:18px;border-top:1px solid var(--line);padding-top:16px}
+@media(max-width:1100px){
+ .report-charts{grid-template-columns:minmax(0,1fr)}
+ .report-content .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:640px){
+ .period{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .period .report-filters{display:grid;grid-column:1/-1;grid-template-columns:inherit;min-width:0}
+ .period .report-filters select:first-child{grid-column:1/-1}
+ .period .report-filters input{min-width:0;width:100%}
+ .period .report-filters select{width:100%;min-width:0}
+ .period label:first-child{grid-column:1/-1}
+ .period label{min-width:0}
+ .period button{min-width:0;padding:8px 6px}
+ .report-charts .trend{padding-inline:14px}
+ .trend-frame{margin-right:11px;gap:12px}
+ .trend-column span{font-size:10px}
+ .trend-column:first-child span{left:-7px}
+ .trend-column:last-child span{right:-7px}
+ .trend-column span.sparse{display:none}
+ .report-content .metric strong{font-size:16px}
+}
+@media(max-width:375px){
+ .period .report-filters>*{grid-column:1/-1}
+ .period label,.period button{grid-column:1/-1}
+}
+#print-receipt{display:none}
+@page{size:A4 portrait;margin:16mm}
+@media print{
+ html:has(#print-receipt),body:has(#print-receipt){display:block!important;background:white!important;overflow:visible!important;height:auto!important;margin:0;padding:0}
+ body:has(#print-receipt)>:not(#print-receipt),body:has(#print-receipt) dialog,dialog::backdrop{display:none!important}
+ #print-receipt{display:block;color:#18212b;font:11pt/1.45 Arial,sans-serif;overflow-wrap:anywhere}
+ #print-receipt header,#print-receipt section div{display:flex;justify-content:space-between;gap:8mm}
+ #print-receipt header{border-bottom:2px solid #11705c;padding:0 0 3mm;height:auto}
+ #print-receipt h1{font-size:20pt;text-align:center;margin:7mm 0 1mm;text-transform:uppercase;letter-spacing:.4pt}
+ #print-receipt p{text-align:center;font:10pt monospace}
+ #print-receipt dl{display:grid;grid-template-columns:35mm 1fr;gap:1mm;margin:8mm 0}
+ #print-receipt dt{color:#465567}
+ #print-receipt dd{margin:0}
+ #print-receipt table{font-size:10pt}
+ #print-receipt th,#print-receipt td{padding:3mm 2mm;min-width:0;max-width:none;border:1px solid #9daab2;color:#17263a;white-space:normal;font-size:10pt}
+ #print-receipt tr>:nth-child(n+3){text-align:right}
+ #print-receipt tr>:nth-child(2){width:34%}
+ #print-receipt tr,#print-receipt section{break-inside:avoid}
+ #print-receipt section{margin-top:5mm}
+ #print-receipt .signatures{justify-content:space-around;margin:11mm 0 23mm}
+ #print-receipt b:after{display:block;text-align:center;content:'(Ký, ghi rõ họ tên)';font-size:9pt;font-weight:400}
+}
+.trend-caption{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.trend-caption .trend-key{margin-left:auto}

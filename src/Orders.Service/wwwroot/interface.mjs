@@ -28,6 +28,8 @@ const paths={
  edit:'M15 5l4 4 M4 20l5-1L21 7l-4-4L5 15z',check:'M4 12l5 5L20 6',
  arrow:'M4 12h16 M14 6l6 6-6 6',down:'M6 9l6 6 6-6',cross:'M6 6l12 12M6 18 18 6',
  logout:'M10 3H4v18h6 M10 12h12 M17 7l5 5-5 5',sort:'M7 20V4l-4 4M17 4v16l4-4',
+ print:'M6 9V3h12v6 M6 17H3V9h18v8h-3 M6 14h12v7H6z M17 11.5h1',
+ download:'M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5',
  boxOut:'M12 2 3 7v10l9 5 9-5V7z M3 7l9 5 9-5 M12 12v10',
 };
 export function icon(key){
