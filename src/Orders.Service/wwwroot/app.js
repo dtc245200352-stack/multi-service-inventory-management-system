@@ -1,3 +1,4 @@
+import { notifications } from './notifications.mjs';
 import { dashboard } from './dashboard.js';
 import { filterProducts, icon } from './interface.mjs';
 import { createWorkspace } from './workspace.js';
@@ -30,10 +31,37 @@ function setBusy(el,busy){
 const board=dashboard({$,labels,openHistory,orderFilter:status=>{
  $('order-filters').reset();$('order-status').value=status;switchView('orders');applyOrderFilters();
 }});
+const inbox=notifications({$,node,button,labels,openHistory,showOrder,navigate:switchView});
 async function api(path,options={}){
- const method=options.method||'GET';let response;try{response=await fetch(path,{...options,headers:{'Content-Type':'application/json',...(method==='GET'?{}:{'X-CSRF-TOKEN':csrfToken}),...options.headers},signal:AbortSignal.timeout(12000)});}catch{throw new Error('Không nhận được phản hồi. Kiểm tra kết nối rồi thử lại.');}
- const text=await response.text();let data;try{data=text?JSON.parse(text):{};}catch{data={title:'Phản hồi không hợp lệ. Hãy thử lại.'};}
- if(!response.ok){if(response.status===401&&path!=='/auth/login'&&path!=='/auth/me')showLogin('Phiên đăng nhập đã hết hạn. Giỏ nháp được giữ cho tài khoản của bạn.');const error=new Error(data.title||'Yêu cầu thất bại. Hãy thử lại.');error.status=response.status;throw error;}return data;
+ const method=options.method||'GET',epoch=authEpoch;
+ const headers={'Content-Type':'application/json',...options.headers};
+ if(method!=='GET')headers['X-CSRF-TOKEN']=csrfToken;
+ if(currentUser)headers['X-Stockflow-User']=currentUser.id;
+ let response,text,data;
+ try{
+  response=await fetch(path,{...options,headers,signal:AbortSignal.timeout(12000)});
+  text=await response.text();
+ }catch(e){
+  throw new Error(e.name==='TimeoutError'?'Phản hồi quá chậm. Kiểm tra kết nối rồi thử lại.':'Không nhận được phản hồi. Kiểm tra kết nối rồi thử lại.');
+ }
+ if(epoch!==authEpoch)throw new Error('Phiên đăng nhập đã thay đổi.');
+ try{data=JSON.parse(text);}catch{
+  if(response.ok)throw new Error('Phản hồi không hợp lệ. Hãy tải lại dữ liệu.');
+ }
+ if(response.ok){
+  if(data==null)throw new Error('Thiếu dữ liệu phản hồi. Hãy thử lại.');
+  return data;
+ }
+ const fallback={400:'Kiểm tra dữ liệu đã nhập.',401:'Vui lòng đăng nhập lại.',403:'Tài khoản không có quyền thực hiện thao tác này.',
+  404:'Không tìm thấy dữ liệu.',409:'Dữ liệu đã thay đổi. Hãy tải lại trước khi tiếp tục.',413:'Dữ liệu gửi lên quá lớn.',
+  503:'Dịch vụ tạm thời chưa sẵn sàng. Hãy thử lại.'};
+ const detail=typeof data?.title==='string'&&response.status!==500?data.title:null;
+ const error=new Error(detail||fallback[response.status]||'Không thể hoàn tất yêu cầu. Vui lòng thử lại.');
+ error.status=response.status;
+ if(response.status===401&&currentUser){
+  showLogin(detail?.includes('thẻ khác')?detail:'Phiên đăng nhập đã hết hạn hoặc quyền truy cập đã thay đổi. Vui lòng đăng nhập lại.');
+ }
+ throw error;
 }
 let customerId='';
 const workspace=createWorkspace({$,node,button,api,labels,money,roleNames,notice,showOrder,openHistory,refresh,
@@ -41,17 +69,21 @@ const workspace=createWorkspace({$,node,button,api,labels,money,roleNames,notice
  setCustomer:id=>{customerId=id;saveDraft();},getCustomer:()=>customerId});
 function saveDraft(){if(!draftStorage||!canSell())return;try{draftStorage.saveDraft($('customer').value,[...cart].map(([productId,quantity])=>({productId,quantity})),customerId);$('draft-message').textContent='Đã lưu giỏ nháp trên trình duyệt này.';}catch{$('draft-message').textContent='Không thể lưu giỏ nháp. Kiểm tra quyền lưu trữ của trình duyệt.';}}
 function showLogin(message=''){
- workspace.clear();board.clear();document.title='Đăng nhập · Stockflow';customerId='';authEpoch++;currentUser=null;csrfToken='';draftStorage=null;focusedOrder=null;cart.clear();pendingSubmission=null;products=[];orders=[];orderRequest++;historyRequest++;
+ inbox.reset();workspace.clear();board.clear();document.title='Đăng nhập · Stockflow';customerId='';authEpoch++;currentUser=null;csrfToken='';draftStorage=null;focusedOrder=null;cart.clear();pendingSubmission=null;products=[];orders=[];orderRequest++;historyRequest++;
  document.querySelectorAll('dialog[open]').forEach(d=>d.close());$('app-root').hidden=true;$('login-view').hidden=false;$('login-error').textContent=message;
  if($('password').type==='text')$('toggle-password').click();$('password').value='';
 }
 async function enterApp(user){
- authEpoch++;currentUser=user;csrfToken=(await api('/auth/csrf')).token;draftStorage=createDraftStorage(localStorage,user.id);
+ authEpoch++;currentUser=user;
+ try{csrfToken=(await api('/auth/csrf')).token;}catch(e){showLogin(e.message);return;}
+ let storage;
+ try{storage=window.localStorage;}catch{/* Draft reads can fall back to an empty cart. */}
+ draftStorage=createDraftStorage(storage,user.id);
  const draft=draftStorage.loadDraft();pendingSubmission=draftStorage.loadPending();cart=new Map((pendingSubmission?.body.items||draft.items).map(i=>[i.productId,i.quantity]));$('customer').value=pendingSubmission?.body.customerName||draft.customerName;customerId=pendingSubmission?.body.customerId||draft.customerId||'';
  $('login-view').hidden=true;$('app-root').hidden=false;$('staff-label').textContent=user.username;$('staff-role').textContent=roleNames[user.role];document.querySelector('.account-actions').dataset.staff=user.username+' · '+roleNames[user.role];$('avatar').textContent=user.username.slice(0,2).toUpperCase();$('password').value='';$('notice').hidden=true;
  $('cart-panel').hidden=!canSell();$('products-view').classList.toggle('without-cart',!canSell());$('new-product').hidden=!canCatalog();
  orderPage=1;orderQuery='';orderStatus='';orderSort='newest';orderSize=10;productPage=1;
- $('order-filters').reset();$('sync-warning').hidden=true;board.clear();
+ $('order-filters').reset();$('sync-warning').hidden=true;board.clear();inbox.reset(user.id);
  $('connection').className='connecting';$('connection').textContent='Đang kết nối';
  $('product-level').value='';$('product-sort').value='sku';workspace.start();renderCart();
  if(pendingSubmission&&canSell()){
@@ -94,8 +126,12 @@ async function loadOrders(){
 async function applyOrderFilters(){orderPage=1;orderQuery=$('order-query').value.trim();orderStatus=$('order-status').value;orderSize=Number($('order-size').value);orderSort=$('order-sort').value;
  const submit=$('order-filters').querySelector('.primary');setBusy(submit,true);
  try{await loadOrders();}catch(error){notice(error.message,true);}finally{setBusy(submit,false);}}
+let refreshQueued=false;
 async function refresh(quiet=false){
- if(refreshing||!currentUser)return;const epoch=authEpoch;refreshing=true;
+ if(!currentUser)return;
+ if(refreshing){if(!quiet)refreshQueued=true;return;}
+ const epoch=authEpoch;refreshing=true;
+ $('retry-sync').disabled=true;
  if(!quiet)for(const id of ['refresh-dashboard','refresh','refresh-orders'])setBusy($(id),true);
  try{
   const result=await Promise.allSettled([api('/products'),loadOrders(),api('/dashboard')]);if(epoch!==authEpoch)return;
@@ -109,16 +145,31 @@ async function refresh(quiet=false){
    const changed=JSON.stringify(products)!==JSON.stringify(result[0].value);
    products=result[0].value;
    if(!quiet||changed||oldLow!==workspace.low()||oldHigh!==workspace.high()){renderProducts();renderCart();}
-   workspace.synced();
+   if(result[2].value?.inventory)workspace.synced(products);
   }
   const failed=result.find(r=>r.status==='rejected');const inventoryDown=result[0].status==='rejected'||(result[2].status==='fulfilled'&&result[2].value?.inventoryAvailable===false);
-  $('sync-warning').hidden=!failed&&!inventoryDown;
-  $('sync-warning').textContent=result[1].status==='rejected'?'Kết nối bị gián đoạn. Dữ liệu đang hiển thị có thể cũ; giỏ nháp được giữ lại.':inventoryDown?'Kho tạm mất kết nối. Danh mục đang hiển thị có thể cũ; vẫn xem được đơn hàng. Đơn đang xác nhận sẽ tự xử lý khi kho phục hồi.':'Chưa cập nhật được đầy đủ thống kê. Hãy thử Làm mới.';
-  $('connection').className=failed||inventoryDown?'offline':'';
-  $('connection').textContent=failed||inventoryDown?'Mất kết nối':'Đã kết nối';
-  if(failed&&!quiet)notice(failed.reason.message,true);
- }finally{refreshing=false;for(const id of ['refresh-dashboard','refresh','refresh-orders'])setBusy($(id),false);}
+  const wasOffline=!$('sync-warning').hidden,offline=!!failed||inventoryDown;
+  inbox.update(result[0].value,result[2].value);
+  $('sync-warning').hidden=!offline;
+  $('sync-message').textContent=result[1].status==='rejected'?
+   'Chưa tải được đơn hàng. Dữ liệu hiển thị có thể cũ. Giỏ nháp được giữ lại.':
+   inventoryDown?'Kho tạm mất kết nối. Số lượng hiển thị có thể cũ. Bạn vẫn có thể tra cứu đơn hàng.':
+   'Chưa cập nhật được đầy đủ thống kê.';
+  $('connection').className=offline?'offline':'';
+  $('connection').textContent=offline?'Gián đoạn':'Đã kết nối';
+  if(wasOffline&&!offline){
+   workspace.recovered();
+   if($('notice').hidden)notice('Đã kết nối lại và cập nhật dữ liệu.');
+  }
+ }finally{
+  refreshing=false;
+  $('retry-sync').disabled=false;
+  for(const id of ['refresh-dashboard','refresh','refresh-orders'])setBusy($(id),false);
+  if(refreshQueued){refreshQueued=false;refresh();}
+ }
 }
+$('retry-sync').onclick=()=>refresh();
+window.addEventListener('online',()=>refresh());
 function historyPaging(busy=false){$('history-prev').disabled=busy||historyPage<=1;$('history-next').disabled=busy||historyPage*5>=historyTotal;}
 async function openHistory(product){historyProduct=product;historyPage=1;historyTotal=0;historyKind='movements';$('history-kind').value=historyKind;$('history-product').textContent=product.name+' · '+product.sku;if(!$('history-dialog').open)$('history-dialog').showModal();await loadHistory();}
 async function loadHistory(){
@@ -182,11 +233,31 @@ $('confirm-submit').onclick=async()=>{
 };
 async function sendOrder(){
  if(submitting||!pendingSubmission)return;submitting=true;const epoch=authEpoch;const request=pendingSubmission;renderCart();renderProducts();
- try{const order=await api('/orders',{method:'POST',headers:{'Idempotency-Key':request.key},body:JSON.stringify(request.body)});if(epoch!==authEpoch)return;
- draftStorage.clearPending();pendingSubmission=null;cart.clear();customerId='';$('customer').value=$('customer-select').value='';saveDraft();orderPage=1;orderQuery='';orderStatus='';orderSort='newest';$('order-sort').value='newest';$('order-query').value='';$('order-status').value='';
- notice(order.status==='Pending'?`Đã lưu đơn #${order.id.slice(0,8).toUpperCase()}. Mở chi tiết đơn để xem trạng thái xử lý mới nhất.`:`${labels[order.status]} · #${order.id.slice(0,8).toUpperCase()}. ${order.reason}`,order.status==='Rejected');await refresh(true);await loadOrders();switchView('orders');
- }catch(error){if(epoch!==authEpoch)return;if(error.status===400||error.status===409){draftStorage.clearPending();pendingSubmission=null;notice(error.message,true);}else notice(error.message+' Yêu cầu được giữ nguyên; bấm thử lại để tránh tạo trùng.',true);
- }finally{submitting=false;if(currentUser){renderCart();renderProducts();}}
+ let order;
+ try{
+  const result=await api('/orders',{method:'POST',headers:{'Idempotency-Key':request.key},body:JSON.stringify(request.body)});
+  if(!result.id||!labels[result.status])throw new Error('Chưa xác định được trạng thái đơn.');
+  order=result;
+ }catch(error){
+  if(epoch!==authEpoch)return;
+  if([400,403,409,413].includes(error.status)){
+   pendingSubmission=null;
+   try{draftStorage.clearPending();}catch{/* A denied request cannot create an order. */}
+   notice(error.message,true);
+  }else notice(error.message+' Yêu cầu được giữ nguyên. Bấm thử lại để tránh tạo trùng.',true);
+  return;
+ }finally{
+  submitting=false;
+  if(currentUser&&!order){renderCart();renderProducts();}
+ }
+ if(epoch!==authEpoch)return;
+ pendingSubmission=null;cart.clear();customerId='';$('customer').value=$('customer-select').value='';
+ try{draftStorage.clearPending();}catch{/* Replaying a saved key returns the same order. */}
+ saveDraft();orderPage=1;orderQuery='';orderStatus='';orderSort='newest';
+ $('order-sort').value='newest';$('order-query').value='';$('order-status').value='';
+ const code='#'+order.id.slice(0,8).toUpperCase();
+ notice(order.status==='Pending'?'Đã lưu đơn '+code+'. Hệ thống đang xác nhận tồn kho.':labels[order.status]+' · '+code+'. '+order.reason,order.status==='Rejected');
+ renderCart();renderProducts();switchView('orders');await refresh();
 }
 $('edit-form').onsubmit=async event=>{event.preventDefault();const form=event.currentTarget;const submit=form.querySelector('button.primary');setBusy(submit,true);try{
  await api('/products/'+editing.id,{method:'PATCH',body:JSON.stringify({name:$('edit-name').value,priceVnd:Number($('edit-price').value),isActive:$('edit-active').checked,version:editing.version,...await workspace.readMetadata('edit')})});$('edit-dialog').close();notice('Đã cập nhật sản phẩm.');await refresh();

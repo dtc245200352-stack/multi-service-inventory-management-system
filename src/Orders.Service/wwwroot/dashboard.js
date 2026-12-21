@@ -89,8 +89,6 @@ export function dashboard({$,labels,openHistory,orderFilter}){
   $('stat-stock').textContent=i?format(i.stockUnits):'—';
   $('stat-restock').textContent=i?format(i.lowStock+i.outOfStock):'—';
   $('stock-summary').textContent=i?i.lowStock+' sắp hết · '+i.outOfStock+' đã hết':'Chưa đồng bộ';
-  const alerts=i?i.lowStock+i.outOfStock+(items||[]).filter(p=>p.isActive&&p.stock>=i.settings.high).length:0;
-  for(const id of ['alert-count','nav-alerts'])if($(id)){$(id).hidden=!alerts;$(id).textContent=alerts;}
   const time=ms=>new Date(ms).toLocaleTimeString('vi-VN');
   $('dashboard-time').textContent='Đơn hàng cập nhật lúc '+time(o.generatedAt)+(i?' · Kho cập nhật lúc '+time(i.generatedAt):' · Kho đang mất kết nối');
   const list=$('attention-list');list.replaceChildren();
@@ -106,7 +104,7 @@ export function dashboard({$,labels,openHistory,orderFilter}){
   lastCounts=lastPlot='';inventory=catalog=null;
   for(const id of ['order-ring','attention-list','stock-plot','dashboard-time','order-summary','stock-summary','active-products'])$(id).replaceChildren();
   for(const id of ['stat-products','stat-stock','stat-restock','dash-total'])$(id).textContent='—';
-  $('pending-age').hidden=$('alert-count').hidden=true;
+  $('pending-age').hidden=true;
  }
  return {render,clear};
 }

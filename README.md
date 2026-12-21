@@ -17,9 +17,17 @@ Dự án độc lập cho đề tài **Order Service gọi Inventory Service qua
 
 Chọn tên nhóm để đóng hoặc mở nhóm. Nút bên trái thanh trên cùng thu gọn menu thành các biểu tượng trên máy tính và mở ngăn điều hướng trên điện thoại. Các mục hiển thị theo quyền tài khoản.
 
-- **Tổng quan** hiển thị tối đa 8 mã đang bán theo thứ tự đã chọn. Nhấn cột để xem lịch sử tồn, nhấn trạng thái cạnh biểu đồ tròn để lọc đơn hàng. Chuông mở các cảnh báo tồn thấp, hết hàng và tồn cao.
+- **Tổng quan** hiển thị tối đa 8 mã đang bán theo thứ tự đã chọn. Nhấn cột để xem lịch sử tồn, nhấn trạng thái cạnh biểu đồ tròn để lọc đơn hàng.
 - **Sản phẩm** hỗ trợ tìm không dấu theo tên, SKU và danh mục. Có thể kết hợp mức tồn với thứ tự theo tên, lượng tồn hoặc giá.
 - **Danh sách đơn hàng** hỗ trợ lọc, xếp từ cũ đến mới hoặc ngược lại trước khi phân trang. Các bảng chi tiết chuyển thành thẻ khi chiều rộng màn hình tối đa 600 px.
+
+## Thông báo và cảnh báo tồn kho
+
+- **Chuông** hiển thị các mã hàng cần chú ý và trạng thái hiện tại của 10 đơn cập nhật gần nhất. Mở một thông báo để xem lịch sử kho hoặc chi tiết đơn. Nút **Đánh dấu đã đọc** áp dụng cho nhóm đang xem.
+- Số trên chuông đếm thông báo chưa đọc. Trạng thái đọc được lưu theo tài khoản trên trình duyệt hiện tại. Thay đổi số lượng, mức cảnh báo hoặc trạng thái đơn sẽ tạo thông báo chưa đọc cho mục đó.
+- Số ở menu **Cảnh báo tồn kho** đếm các mã đang bán cần chú ý, kể cả khi đã đọc. Bấm **Hết hàng**, **Sắp hết** hoặc **Tồn cao** để lọc, bấm lại để bỏ lọc. Quản trị viên và nhân viên kho có thể mở phiếu nhập ngay từ dòng hàng thiếu.
+- Khi có gián đoạn, ứng dụng hiển thị cảnh báo và cho phép **Thử lại** việc tải dữ liệu. Lúc đang xem trang, ứng dụng kiểm tra lại sau mỗi 5 giây nếu không nhập liệu hoặc mở hộp thoại. Khi kho mất kết nối, chuông vẫn hiển thị cập nhật đơn nếu dịch vụ đơn hàng hoạt động.
+- Nếu quản trị viên đổi quyền, phiên cũ bị thu hồi. Nếu đổi tài khoản ở thẻ khác, hãy tải lại trang để dùng đúng tài khoản.
 
 ## Thống kê, xuất Excel và in chứng từ
 
@@ -122,7 +130,7 @@ python3 scripts/test_bootstrap.py
 node scripts/test_draft.mjs
 ```
 
-Script khởi động hai tiến trình .NET thật trên cổng tạm, dùng gRPC thật và hai database tạm. Bộ kiểm tra hiện định nghĩa 125 ca về nghiệp vụ, cạnh tranh tồn, retry, dữ liệu sau restart, tìm kiếm/lịch sử, đăng nhập/phân quyền, sản phẩm ngừng bán, khóa gRPC, nâng cấp schema, danh tính người thao tác, thống kê, đổi mật khẩu/thu hồi phiên và sao lưu/khôi phục cả hai dịch vụ. **99/99 ca đã chạy đạt**; chi tiết kết quả được ghi trong [verification.md](docs/verification.md). Kiểm tra giỏ nháp cần Node.js và không cài thêm thư viện. `test_bootstrap.py` chạy runner trên dữ liệu mới, đăng nhập cả ba vai trò, rồi kiểm tra khởi động lại không tạo trùng dữ liệu. Các kiểm thử dùng thư mục và cổng tạm; dữ liệu demo của bạn không bị thay đổi.
+Script khởi động hai tiến trình .NET thật trên cổng tạm, dùng gRPC thật và hai database tạm. Bộ kiểm tra hiện định nghĩa 133 ca về nghiệp vụ, cạnh tranh tồn, retry, dữ liệu sau restart, tìm kiếm/lịch sử, đăng nhập/phân quyền, sản phẩm ngừng bán, khóa gRPC, nâng cấp schema, danh tính người thao tác, thống kê, đổi mật khẩu/thu hồi phiên và sao lưu/khôi phục cả hai dịch vụ. Xem các lần kiểm tra trước trong [verification.md](docs/verification.md). Kiểm tra giỏ nháp cần Node.js và không cài thêm thư viện. `test_bootstrap.py` chạy runner trên dữ liệu mới, đăng nhập cả ba vai trò, rồi kiểm tra khởi động lại không tạo trùng dữ liệu. Các kiểm thử dùng thư mục và cổng tạm; dữ liệu demo của bạn không bị thay đổi.
 
 ## API
 
@@ -136,7 +144,7 @@ Script khởi động hai tiến trình .NET thật trên cổng tạm, dùng gR
 | POST | `/orders` | Admin/Sales tạo đơn; bắt buộc Idempotency-Key |
 | GET | `/orders/{id}` | Chi tiết, người tạo, trạng thái, số lần xử lý và lần thử kế tiếp |
 | GET | `/orders/{id}/events` | Lịch sử tạo và hoàn tất đơn |
-| GET | `/dashboard` | Thống kê đơn và kho; vẫn trả số liệu đơn khi Inventory gián đoạn |
+| GET | `/dashboard` | Thống kê đơn, kho và 10 cập nhật trong `orders.recent`. Vẫn trả số liệu đơn khi kho gián đoạn |
 | GET | `/products` | Sản phẩm và tồn hiện tại, lấy qua gRPC |
 | POST | `/orders/{id}/cancel` | Admin/Sales hủy toàn bộ đơn đã chấp nhận, cần reason |
 | GET | `/orders/period` | Từ from đến trước until, mili giây Unix |

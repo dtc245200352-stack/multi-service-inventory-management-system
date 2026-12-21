@@ -30,7 +30,19 @@
  <div class="trail"><button id="menu-toggle" aria-controls="sidebar" aria-label="Mở menu" class="plain" data-icon="panel"></button><span class="breadcrumb"></span><span id="crumb"></span></div>
  <div class="profile">
   <span id="connection" class="connecting" role="status">Đang kết nối</span>
-  <button id="alert-link" data-go="alerts" class="plain" data-icon="bell" aria-label="Mở cảnh báo tồn kho"><span id="alert-count" hidden></span></button>
+  <button id="alert-link" popovertarget="notifications" class="plain" data-icon="bell" aria-label="Thông báo"><span id="alert-count" hidden></span></button>
+  <section popover="auto" id="notifications" aria-labelledby="notifications-title">
+   <div class="inbox-heading"><h2 id="notifications-title">Thông báo</h2><button id="read-all" class="text-button">Đánh dấu đã đọc</button></div>
+   <div id="inbox-filters" role="group" aria-label="Lọc thông báo">
+    <button data-filter="all" aria-pressed="true">Tất cả</button>
+    <button data-filter="stock" aria-pressed="false">Tồn kho</button>
+    <button data-filter="order" aria-pressed="false">Đơn hàng</button>
+    <button data-filter="new" aria-pressed="false">Chưa đọc</button>
+   </div>
+   <p id="inbox-status" hidden></p>
+   <div id="inbox-list"></div>
+   <button id="open-alerts" class="text-button">Xem cảnh báo tồn kho →</button>
+  </section>
   <details id="account">
    <summary aria-label="Tài khoản nhân viên"><span id="avatar"></span><span><strong id="staff-label"></strong><small id="staff-role"></small></span><span data-icon="down"></span></summary>
    <div class="account-actions"><button id="change-password" data-icon="lock">Đổi mật khẩu</button><button id="logout" data-icon="logout">Đăng xuất</button></div>
@@ -41,7 +53,7 @@
 <div class="page-heading"><div><h1 id="page-title" tabindex="-1">Tổng quan</h1><p id="subtitle"></p></div>
  <div class="actions"><button class="secondary" id="refresh-dashboard" data-icon="refresh">Làm mới</button><div class="actions" id="page-actions"></div><button class="primary" id="new-product">＋ Thêm sản phẩm</button></div>
 </div>
-<p id="sync-warning" class="sync-warning" role="status" hidden></p>
+<div id="sync-warning" class="sync-warning" role="status" hidden><span id="sync-message"></span><button class="text-button" id="retry-sync">Thử lại</button></div>
 <div id="notice" role="status" aria-live="polite" hidden></div>
 <section id="dashboard-view" hidden>
  <div class="stats">

@@ -39,12 +39,13 @@ with tempfile.TemporaryDirectory(prefix='stockflow-test-') as temp:
             try:p.wait(timeout=8)
             except subprocess.TimeoutExpired:p.kill();p.wait()
         if name in logs:logs.pop(name).close()
-    def request(path,method='GET',body=None,key=None,origin=None,client=None,csrf=True):
+    def request(path,method='GET',body=None,key=None,origin=None,client=None,csrf=True,expected_user=None):
         account=clients[client or default_client]
         headers={'Content-Type':'application/json'}
         if csrf and method!='GET':headers['X-CSRF-TOKEN']=account['csrf']
         if key:headers['Idempotency-Key']=key
         if origin:headers['Origin']=origin
+        if expected_user:headers['X-Stockflow-User']=expected_user
         req=Request(base+path,data=None if body is None else json.dumps(body).encode(),method=method,headers=headers)
         try:
             with account['opener'].open(req,timeout=15) as res:raw=res.read();return res.status,json.loads(raw) if raw else None
@@ -178,6 +179,17 @@ with tempfile.TemporaryDirectory(prefix='stockflow-test-') as temp:
         check(request('/products','POST',{},csrf=False)[0]==400,'Authenticated writes require a valid CSRF token')
         admin=request('/auth/me')[1];sales=login('Sales');warehouse=login('Warehouse')
         check(admin['role']=='Admin' and sales['role']=='Sales' and warehouse['role']=='Warehouse','Login assigns persisted server-side roles')
+        check(request('/dashboard',expected_user=admin['id'])[0]==200 and request('/dashboard',expected_user=sales['id'])[0]==401 and
+              request('/products','POST',{},expected_user=sales['id'])[0]==401,'A stale browser tab cannot read or write using a different staff session')
+        restricted=[('/staff','GET'),('/services','GET'),('/settings','PATCH'),('/activity','GET'),('/staff/'+admin['id'],'PATCH')]
+        check(all(request(path,method,{} if method!='GET' else None,client=role)[0]==403
+                  for role in ('warehouse','sales') for path,method in restricted),'Both non-admin roles are denied staff, audit, service and settings operations')
+        check(all(request(path,method,{},client='sales')[0]==403 for path,method in
+                  [('/directory','POST'),('/directory/'+str(uuid.uuid4()),'PATCH'),('/warehouse/documents','POST')]),
+              'Sales cannot change categories, suppliers or warehouse documents')
+        check(all(request(path,method,None if method=='GET' else {},client='warehouse')[0]==403 for path,method in
+                  [('/customers','POST'),('/customers/'+str(uuid.uuid4()),'PATCH'),('/customers/'+str(uuid.uuid4())+'/orders','GET')]),
+              'Warehouse cannot modify customer records or access customer histories')
         week=create_product('WEEK-ONE',12)
         product_path='/products/'+week['id']
         edit={'name':'Tên mới tuần một','priceVnd':20000,'isActive':True,'version':week['version']}
@@ -254,6 +266,10 @@ with tempfile.TemporaryDirectory(prefix='stockflow-test-') as temp:
         check(events['total']==3 and e1['items'][0]['id']!=e2['items'][0]['id'] and request(trace_path+'/events?page=0')[0]==400 and request('/products/'+str(uuid.uuid4())+'/events')[0]==404,'Audit pagination has distinct pages and validates product/page')
         check(request('/dashboard',client='anon')[0]==401 and request(trace_path+'/events',client='anon')[0]==401 and request('/orders/'+old_order['id']+'/events',client='anon')[0]==401,'Statistics and both audit endpoints require login')
         summary=request('/dashboard')[1];catalog=products();inv=summary['inventory']
+        recent=summary['orders']['recent']
+        check(len(recent)==10 and all(set(row)=={'id','status','updatedAt'} for row in recent)
+              and len({row['id'] for row in recent})==10 and recent==sorted(recent,key=lambda x:(x['updatedAt'],x['id']),reverse=True),
+              'Notifications contain the ten most recent order states without customer data')
         check(summary['inventoryAvailable'] and inv['products']==len(catalog) and inv['stockUnits']==sum(x['stock'] for x in catalog) and inv['activeProducts']==sum(x['isActive'] for x in catalog),'Inventory summary matches database-backed catalog totals including inactive stock')
         check(inv['lowStock']==sum(x['isActive'] and 1<=x['stock']<=10 for x in catalog) and inv['outOfStock']==sum(x['isActive'] and x['stock']==0 for x in catalog) and all(x['isActive'] and x['stock']<=10 for x in inv['attention']),'Low-stock summary excludes inactive products and shows only eligible attention items')
         with sqlite3.connect(orders_db) as db:
@@ -264,6 +280,8 @@ with tempfile.TemporaryDirectory(prefix='stockflow-test-') as temp:
         stop('Inventory.Service')
         recovery_key=str(uuid.uuid4());status,pending2=order([(offline2['id'],2)],recovery_key,client='sales')
         degraded=request('/dashboard')[1]
+        check(any(o['id']==pending2['id'] and o['status']=='Pending' for o in degraded['orders']['recent']),
+              'Pending orders remain visible in notifications when inventory is offline')
         check(status==202 and pending2['createdByName']=='sales' and pending2['nextAttemptAt']>0 and request('/orders/'+pending2['id'])[0]==200 and not degraded['inventoryAvailable'] and degraded['inventory'] is None and degraded['orders']['pending']>=1,'During inventory outage orders remain readable and summaries explicitly report unavailable stock')
         # Snapshot while Pending, before inventory recovers. Both DBs must be restored together.
         bundle=data/'bundle'
@@ -407,6 +425,9 @@ with tempfile.TemporaryDirectory(prefix='stockflow-test-') as temp:
             responses=list(pool.map(lambda _:op(cancel_path,reason)[0],range(4)))
         check(all(code in (200,202) for code in responses) and stock(managed['id'])==3 and sum(r['kind']=='return' and r['orderId']==placed['id'] for r in request('/warehouse/ledger')[1])==2,'Concurrent retries after a committed refund never return units twice')
         check(request('/orders','POST',body,order_key,client='sales')[1]['status']=='Cancelled' and request('/orders/search?status=Cancelled')[1]['total']==1 and request('/dashboard')[1]['orders']['cancelled']==1,'Search, dashboard and duplicate submission reflect cancellation')
+        updates=request('/dashboard')[1]['orders']['recent']
+        check([o['status'] for o in updates if o['id']==placed['id']]==['Cancelled'],
+              'Cancellation replaces the previous order notification without duplicates')
         staff={'username':'demo-staff','role':'Sales','password':'Temporary-Staff-Only-123','enabled':True}
         check(op('/staff',staff,'warehouse')[0]==403 and op('/staff',staff,method='POST')[0]==200 and op('/staff',staff)[0]==409,'Only Admin creates employees and duplicate usernames are rejected')
         employee=next(u for u in request('/staff')[1] if u['username']=='demo-staff')
@@ -418,6 +439,9 @@ with tempfile.TemporaryDirectory(prefix='stockflow-test-') as temp:
         reset='Staff-Changed-Test-2026'
         assert op(target,{'role':'Warehouse','enabled':True,'password':reset},method='PATCH')[0]==200
         check(login('demo-staff',reset)['role']=='Warehouse' and op('/staff/'+admin['id'],{'role':'Sales','enabled':False},method='PATCH')[0]==409,'Reset and role change work, administrator cannot remove own access')
+        check(op(target,{'role':'Sales','enabled':True},method='PATCH')[0]==200 and request('/auth/me',client='demo-staff')[0]==401
+              and login('demo-staff',reset)['role']=='Sales' and request('/warehouse/ledger',client='demo-staff')[0]==403,
+              'A role change revokes the old session and enforces the new permissions on login')
         check(any('demo-staff' in r['description'] for r in request('/activity')[1]['items']) and reset not in json.dumps(request('/activity')[1]),'Activity records the staff action without the password')
         print(f'\nALL {checks} INTEGRATION CHECKS PASSED',flush=True)
     except Exception:

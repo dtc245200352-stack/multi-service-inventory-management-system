@@ -1,4 +1,5 @@
-import {icon,initControls,fold,collator} from './interface.mjs';
+import {levels,stockAlerts} from './notifications.mjs';
+import {icon,initControls,fold,collator,stockLevel} from './interface.mjs';
 import { exportSheet, stockBalance } from './statistics.mjs';
 import { dayKey, rangeFor, trendBuckets, trendChart } from './trends.mjs';
 import { stockReceipt, orderReceipt, printReceipt } from './receipts.mjs';
@@ -39,6 +40,7 @@ const signed=n=>(n>0?'+':'')+number(n);
 const defaults={name:'Stockflow',low:10,high:100};
 
 export function createWorkspace({$,node,button,api,labels,money,roleNames,notice,showOrder,openHistory,refresh,user,products,renderProducts,renderCart,canStock,canSell,setCustomer,getCustomer}){
+ let stockState=null,stockSnapshot='',loadFailed=false;
  const area=$('workspace-view'),actions=$('page-actions'),dialog=$('action-dialog'),nav=$('navigation');
  let active='',generation=0,entries=[],settings=defaults,pages=new Map(),overviewTime=0;
  const group=(cls,...children)=>{const div=node('div',cls);div.append(...children);return div;};
@@ -79,13 +81,19 @@ export function createWorkspace({$,node,button,api,labels,money,roleNames,notice
   navigate(location.hash.slice(1)||'dashboard',true);
  }
  function clear(){
+  stockState=null;stockSnapshot='';loadFailed=false;
   closeMenu();generation++;active='';pages.clear();entries=[];settings=defaults;overviewTime=0;
   for(const el of [area,nav,dialog,$('overview'),$('customer-select'),$('order-detail'),$('order-rows'),$('product-rows')])el.replaceChildren();
   $('search').value='';history.replaceState(null,'',location.pathname);
  }
  window.addEventListener('hashchange',()=>{if(user())navigate(location.hash.slice(1),true);});
  function navigate(id,replace=false){
-  if(!pages.has(id))id='dashboard';
+  if(!pages.has(id)){
+   if(menu.some(([,items])=>items.some(([key])=>key===id)))notice('Tài khoản của bạn không có quyền mở trang này.',true);
+   id='dashboard';
+  }
+  loadFailed=false;
+  if(id!==active){stockState=null;stockSnapshot='';}
   if(id!==active&&active)document.querySelectorAll('dialog[open]').forEach(d=>d.close());
   active=id;const token=++generation;
   if(location.hash!=='#'+id)history[replace?'replaceState':'pushState'](null,'','#'+id);
@@ -120,6 +128,7 @@ export function createWorkspace({$,node,button,api,labels,money,roleNames,notice
   window.scrollTo(0,0);
   load(id,token).catch(e=>{
    if(token!==generation)return;
+   loadFailed=true;
    if(area.hidden)failure(e);
    else area.replaceChildren(group('panel pad',node('p','form-error',e.message),button('Thử lại','secondary',()=>navigate(id))));
   });
@@ -147,7 +156,15 @@ export function createWorkspace({$,node,button,api,labels,money,roleNames,notice
   if(id==='settings')preferences();
   if(id==='category'||id==='supplier')directory(id,byKind(id),items);
  }
- function synced(){
+ function recovered(){
+  if(loadFailed&&active&&!dialog.open)navigate(active,true);
+  else if(active==='dashboard')overview();
+ }
+ function snapshot(items){
+  return JSON.stringify([settings.low,settings.high,items.map(p=>[p.id,p.version,p.stock,p.isActive])]);
+ }
+ function synced(items){
+  if(stockState&&['alerts','stock'].includes(active)&&!loadFailed&&stockSnapshot!==snapshot(items))stock(active,items);
   if(active==='dashboard'&&Date.now()-overviewTime>15000)overview();
  }
  function customers(data){
@@ -210,7 +227,7 @@ export function createWorkspace({$,node,button,api,labels,money,roleNames,notice
   const query=node('input');query.type='search';query.placeholder='Tìm kiếm…';query.setAttribute('aria-label','Tìm trong '+title);
   const controls=filters?.controls||group('actions');controls.append(query);
   const count=node('span','muted'),body=group(''),pageLabel=node('span');
-  let page=1;
+  let page=filters?.page||1;
   const prev=button('Trước','secondary',()=>{page--;draw();}),next=button('Sau','secondary',()=>{page++;draw();});
   const sort=node('select');
   sort.setAttribute('aria-label','Sắp xếp '+title);
@@ -240,6 +257,8 @@ export function createWorkspace({$,node,button,api,labels,money,roleNames,notice
    if(changed&&filters)Object.assign(filters,{text:query.value,option:extra.select.value,sort:sort.value});
    if(changed&&onFilter)onFilter(matches,[extra?.select.value?extra.select.selectedOptions[0].text:'',query.value.trim()].filter(Boolean));
    const pages=Math.max(1,Math.ceil(matches.length/12));
+   page=Math.min(page,pages);
+   if(filters)filters.page=page;
    count.textContent=number(matches.length)+' kết quả';pageLabel.textContent=page+' / '+pages;
    prev.disabled=page<=1;next.disabled=page>=pages;
    body.replaceChildren(table(headers,matches.slice((page-1)*12,page*12).map(cells),q?'Không tìm thấy kết quả phù hợp.':'Chưa có dữ liệu trong mục này.'));
@@ -252,7 +271,7 @@ export function createWorkspace({$,node,button,api,labels,money,roleNames,notice
     if(value&&[...select.options].some(o=>o.value===value))select.value=value;
   }
   draw(true);
-  return group('panel',group('panel-toolbar',group('',node('h2','',title),count),filters?'':controls),body,group('pagination',prev,pageLabel,next));
+  return group('panel',group('panel-toolbar',group('',node('h2','',title),count),filters?.controls?'':controls),body,group('pagination',prev,pageLabel,next));
  }
  function selector(title,options,key){
   const select=node('select');select.setAttribute('aria-label',title);select.append(new Option(title,''));
@@ -329,16 +348,32 @@ export function createWorkspace({$,node,button,api,labels,money,roleNames,notice
  }
  function stock(id,items){
   const alert=id==='alerts';
-  const types={out:'Hết hàng',low:'Sắp hết',high:'Tồn cao',ok:'Đủ hàng',off:'Ngừng bán'};
-  const data=items.map(p=>({...p,category:category(p),level:!p.isActive?'off':!p.stock?'out':p.stock<=settings.low?'low':p.stock>=settings.high?'high':'ok'}));
-  const totals=key=>data.filter(p=>p.level===key).length;
-  const rows=alert?data.filter(p=>['out','low','high'].includes(p.level)).sort((a,b)=>a.stock-b.stock):data;
-  const stats=alert?metrics(['Hết hàng',totals('out')],['Còn 1 – '+settings.low,totals('low')],['Từ '+settings.high+' trở lên',totals('high')]):
-   metrics(['Mã sản phẩm',items.length],['Tổng lượng tồn',sum(items,x=>x.stock)],['Giá trị niêm yết',money(sum(items,x=>x.stock*x.priceVnd))]);
-  area.replaceChildren(stats,grid(alert?'Sản phẩm cần chú ý':'Tồn kho hiện tại',['Sản phẩm','Danh mục','Tồn','Trạng thái','Giá trị','Thao tác'],rows,p=>[
-   group('name-cell',thumbnail(p),group('',p.name,node('small','',p.sku))),p.category,number(p.stock)+' '+p.unit,badge(types[p.level],p.level),
+  stockSnapshot=snapshot(items);
+  stockState??={search:p=>[p.name,p.sku,p.category,levels[p.level]]};
+  const data=items.map(p=>({...p,category:category(p)}));
+  const rows=alert?stockAlerts(data,settings):data.map(p=>({...p,level:stockLevel(p,settings)}));
+  const filter=selector('Tất cả mức tồn',alert?{out:levels.out,low:levels.low,high:levels.high}:levels,p=>p.level);
+  const cards=group('metrics alert-metrics');
+  if(alert){
+   for(const [key,hint] of [['out','Tồn bằng 0'],['low','Còn 1 – '+number(settings.low)],['high','Từ '+number(settings.high)+' trở lên']]){
+    const control=button('','metric '+key,()=>{
+     filter.select.value=filter.select.value===key?'':key;
+     filter.select.onchange();
+    });
+    control.dataset.level=key;
+    control.append(node('span','',levels[key]),node('strong','',number(rows.filter(p=>p.level===key).length)),node('small','',hint));
+    cards.append(control);
+   }
+  }
+  const stats=alert?cards:metrics(['Mã sản phẩm',items.length],['Tổng lượng tồn',sum(items,x=>x.stock)],['Giá trị niêm yết',money(sum(items,x=>x.stock*x.priceVnd))]);
+  const columns=['Sản phẩm','Danh mục','Tồn','Trạng thái','Giá trị','Thao tác'];
+  const details=grid(alert?'Sản phẩm cần chú ý':'Tồn kho hiện tại',columns,rows,p=>[
+   group('name-cell',thumbnail(p),group('',p.name,node('small','',p.sku))),p.category,number(p.stock)+' '+p.unit,badge(levels[p.level],p.level),
    money(p.stock*p.priceVnd),group('actions',edit('Lịch sử',()=>openHistory(p)),...(alert&&canStock()&&p.level!=='high'?[edit('Nhập hàng',()=>documentForm('in',p.id))]:[]))
-  ],selector('Tất cả mức tồn',alert?{out:types.out,low:types.low,high:types.high}:types,p=>p.level)));
+  ],filter,()=>{
+   for(const card of cards.children)card.setAttribute('aria-pressed',String(card.dataset.level===filter.select.value));
+  },stockState);
+  area.replaceChildren(stats,details);
  }
  async function ledger(from=0){
   const all=[],until=Date.now()+1;
@@ -599,5 +634,5 @@ export function createWorkspace({$,node,button,api,labels,money,roleNames,notice
   };
   form.requestSubmit();
  }
- return {start,clear,printOrder,navigate,synced,overview,cancel,metadata,readMetadata,category,thumbnail,setSettings,view:()=>active,high:()=>settings.high,low:()=>settings.low};
+ return {start,clear,printOrder,navigate,synced,recovered,overview,cancel,metadata,readMetadata,category,thumbnail,setSettings,view:()=>active,high:()=>settings.high,low:()=>settings.low};
 }

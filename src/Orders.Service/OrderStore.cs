@@ -97,11 +97,29 @@ public sealed partial class OrderStore
         using var rows = command.ExecuteReader(); var result = new List<object>();
         while (rows.Read()) result.Add(new { Status = rows.GetString(0), ActorName = rows.GetString(1), Reason = rows.GetString(2), CreatedAt = rows.GetInt64(3) }); return result;
     }
+    private static List<object> RecentUpdates(SqliteConnection db, SqliteTransaction tx)
+    {
+        using var cmd = Command(db, """
+            SELECT Id, Status, UpdatedAt FROM OrderViewData
+            ORDER BY UpdatedAt DESC, Id DESC LIMIT 10
+            """);
+        cmd.Transaction = tx;
+        using var reader = cmd.ExecuteReader();
+        var result = new List<object>();
+        while (reader.Read())
+            result.Add(new { Id = reader.GetString(0), Status = reader.GetString(1), UpdatedAt = reader.GetInt64(2) });
+        return result;
+    }
+
     public object Summary()
     {
-        using var db = Open(); using var command = Command(db, "SELECT COUNT(*),COALESCE(SUM(Status='Pending'),0),COALESCE(SUM(Status='Accepted'),0),COALESCE(SUM(Status='Rejected'),0),MIN(CASE WHEN Status='Pending' THEN CreatedAt END),COALESCE(SUM(Status='Cancelling'),0),COALESCE(SUM(Status='Cancelled'),0),COALESCE(SUM(Status='Pending' AND Attempts>0),0) FROM OrderViewData");
+        using var db = Open();
+        using var tx = db.BeginTransaction(deferred: true);
+        var recent = RecentUpdates(db, tx);
+        using var command = Command(db, "SELECT COUNT(*),COALESCE(SUM(Status='Pending'),0),COALESCE(SUM(Status='Accepted'),0),COALESCE(SUM(Status='Rejected'),0),MIN(CASE WHEN Status='Pending' THEN CreatedAt END),COALESCE(SUM(Status='Cancelling'),0),COALESCE(SUM(Status='Cancelled'),0),COALESCE(SUM(Status='Pending' AND Attempts>0),0) FROM OrderViewData");
+        command.Transaction = tx;
         using var row = command.ExecuteReader(); row.Read();
-        return new { Total = row.GetInt64(0), Pending = row.GetInt64(1), Accepted = row.GetInt64(2), Rejected = row.GetInt64(3), Cancelling = row.GetInt64(5), Cancelled = row.GetInt64(6), Retrying = row.GetInt64(7), OldestPendingAt = row.IsDBNull(4) ? (long?)null : row.GetInt64(4), GeneratedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
+        return new { Recent = recent, Total = row.GetInt64(0), Pending = row.GetInt64(1), Accepted = row.GetInt64(2), Rejected = row.GetInt64(3), Cancelling = row.GetInt64(5), Cancelled = row.GetInt64(6), Retrying = row.GetInt64(7), OldestPendingAt = row.IsDBNull(4) ? (long?)null : row.GetInt64(4), GeneratedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
     }
     public void Retry(string id, int attempts)
     {

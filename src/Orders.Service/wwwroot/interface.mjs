@@ -41,10 +41,16 @@ export function icon(key){
 }
 export const fold=value=>String(value).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d');
 export const collator=new Intl.Collator('vi',{numeric:true,sensitivity:'base'});
+export function stockLevel(p,{low,high}){
+ if(!p.isActive)return 'off';
+ if(p.stock===0)return 'out';
+ if(p.stock<=low)return 'low';
+ return p.stock>=high?'high':'ok';
+}
 export function filterProducts(items,{query,level,sort,low,high,category=()=>''}){
  const match=fold(query);
  return items.filter(p=>{
-  const status=!p.isActive?'off':!p.stock?'out':p.stock<=low?'low':p.stock>=high?'high':'ok';
+  const status=stockLevel(p,{low,high});
   return (!level||level===status)&&fold([p.name,p.sku,category(p)].join(' ')).includes(match);
  }).sort((a,b)=>{
   const bySku=collator.compare(a.sku,b.sku);

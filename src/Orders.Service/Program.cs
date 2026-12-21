@@ -72,6 +72,15 @@ app.Use(async (ctx, next) =>
 app.UseDefaultFiles(); app.UseStaticFiles();
 app.UseAuthentication(); app.UseAuthorization();
 app.Use(async (ctx, next) => {
+    // A different tab may have switched the shared session cookie to another staff member.
+    // Identity and permissions still come exclusively from the authenticated session.
+    if (ctx.User.Identity?.IsAuthenticated == true &&
+        ctx.Request.Headers.TryGetValue("X-Stockflow-User", out var expected) &&
+        !string.Equals(expected, ctxUserId(ctx), StringComparison.Ordinal))
+    {
+        await Results.Problem(statusCode: 401, title: "Tài khoản đã thay đổi ở thẻ khác. Tải lại trang để cập nhật.").ExecuteAsync(ctx);
+        return;
+    }
     if (ctx.Request.Method is "POST" or "PATCH" or "PUT" or "DELETE") {
         try { await ctx.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(ctx); }
         catch (AntiforgeryValidationException) { await Results.Problem(statusCode: 400, title: "Phiên xác nhận không hợp lệ. Tải lại trang rồi thử lại.").ExecuteAsync(ctx); return; }
