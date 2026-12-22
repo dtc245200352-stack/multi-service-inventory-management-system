@@ -21,7 +21,7 @@ def validate_members(archive):
         mode = item.external_attr >> 16
         if (path.is_absolute() or '..' in parts or '\\' in item.filename or
             any(part in PRIVATE_DIRS for part in parts) or
-            filename == 'demo-accounts.json' or filename.startswith('.env') or
+            filename.startswith(('demo-accounts.', 'service.key', '.env')) or
             filename.endswith(('.db', '.db-wal', '.db-shm', '.sqlite', '.sqlite3', '.pem', '.key', '.pfx', '.p12', '.log')) or
             stat.S_ISLNK(mode)):
             raise ValueError('Refusing private/generated/unsafe path: ' + item.filename)

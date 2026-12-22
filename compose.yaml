@@ -1,0 +1,41 @@
+name: stockflow
+services:
+  inventory:
+    build:
+      context: .
+      args:
+        SERVICE: Inventory.Service
+    environment:
+      AllowedHosts: "inventory;localhost;127.0.0.1"
+      SeedDemo: "${STOCKFLOW_SEED:-true}"
+    volumes:
+      - inventory-data:/state
+      - service-key:/shared
+    healthcheck: &probe
+      test: ["CMD", "/bin/bash", "/app/entrypoint.sh", "health"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+      start_period: 10s
+
+  orders:
+    build:
+      context: .
+      args:
+        SERVICE: Orders.Service
+    depends_on:
+      inventory:
+        condition: service_healthy
+    environment:
+      InventoryUrl: http://inventory:5182
+    ports:
+      - "127.0.0.1:${STOCKFLOW_PORT:-5180}:5180"
+    volumes:
+      - orders-data:/state
+      - service-key:/shared:ro
+    healthcheck: *probe
+
+volumes:
+  inventory-data:
+  orders-data:
+  service-key:

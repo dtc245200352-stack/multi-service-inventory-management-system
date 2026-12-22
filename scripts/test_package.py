@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 import zipfile
-from package_release import package
+from package_release import package, validate_members
 
 
 class PackageChecks(unittest.TestCase):
@@ -49,6 +49,16 @@ class PackageChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unsafe path'):
             package(self.root, self.output)
         self.assertFalse(self.output.exists())
+
+    def test_container_secrets_are_rejected(self):
+        for name in ('demo-accounts.txt', 'demo-accounts.txt.tmp', 'service.key', 'service.key.tmp'):
+            with self.subTest(name=name):
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp)/'contents.zip'
+                    with zipfile.ZipFile(path, 'w') as archive:
+                        archive.writestr('source/' + name, 'test fixture')
+                    with zipfile.ZipFile(path) as archive, self.assertRaisesRegex(ValueError, 'unsafe path'):
+                        validate_members(archive)
 
     def test_symlink_is_rejected(self):
         (self.root/'linked-file').symlink_to('README.md')

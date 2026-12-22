@@ -15,3 +15,5 @@ __pycache__/
 backups/
 demo-accounts.json
 .stockflow-seed-*/
+demo-accounts.txt*
+service.key*

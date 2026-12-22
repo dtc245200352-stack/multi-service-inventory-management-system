@@ -81,7 +81,7 @@ Báo cáo, slide, video demo và luyện bảo vệ chưa hoàn thành; không g
 | 27/12 | Rà lỗi cần thiết và góp ý | Đã sửa kiểm tra manifest/cấu hình sao lưu, bổ sung 8 kiểm thử đạt; chưa nhận góp ý giảng viên |
 | 28/12 | Kiểm tra gói mã nguồn sạch | Đã đạt restore/build, 8 ca sao lưu và 12 bước diễn tập trên bản giải nén mới |
 | 29/12 | Chốt báo cáo/slide | Hoãn theo yêu cầu, không thực hiện |
-| 30/12 | Sao lưu và chốt bản phần mềm trên GitHub | Đã sao lưu local và verify đạt; mã nguồn chốt v0.3.0, commit tiếng Việt theo công việc |
+| 30/12 | Sao lưu và chốt bản phần mềm trên GitHub | Đã sao lưu local và verify đạt; commit tiếng Việt theo công việc |
 
 Bộ kỹ thuật bàn giao gồm source, công cụ kiểm thử, diễn tập, kiểm tra sao lưu và gói ZIP có SHA-256. Dữ liệu/mật khẩu/bản sao lưu không đưa lên GitHub. Chưa tuyên bố toàn bộ hồ sơ nộp hoặc việc bảo vệ đã hoàn thành.
 

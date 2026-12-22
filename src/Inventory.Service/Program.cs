@@ -3,7 +3,11 @@ using Stockflow.InventoryService;
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(options =>
 {
-    options.ListenLocalhost(builder.Configuration.GetValue("GrpcPort", 5182), listener => listener.Protocols = HttpProtocols.Http2);
+    var grpcPort = builder.Configuration.GetValue("GrpcPort", 5182);
+    if (builder.Configuration.GetValue<bool>("ContainerNetwork"))
+        options.ListenAnyIP(grpcPort, listener => listener.Protocols = HttpProtocols.Http2);
+    else
+        options.ListenLocalhost(grpcPort, listener => listener.Protocols = HttpProtocols.Http2);
     options.ListenLocalhost(builder.Configuration.GetValue("HealthPort", 5181), listener => listener.Protocols = HttpProtocols.Http1);
 });
 if (string.IsNullOrWhiteSpace(builder.Configuration["InternalServiceKey"]) || builder.Configuration["InternalServiceKey"]!.Length < 32)

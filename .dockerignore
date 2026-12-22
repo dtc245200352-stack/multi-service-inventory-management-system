@@ -1,0 +1,15 @@
+**
+!Directory.Build.props
+!global.json
+!src/
+!src/**/*.csproj
+!src/**/*.cs
+!src/**/*.proto
+!src/**/appsettings.json
+!src/Orders.Service/wwwroot/
+!src/Orders.Service/wwwroot/**
+src/**/bin
+src/**/obj
+src/**/data
+!docker/
+!docker/entrypoint.sh

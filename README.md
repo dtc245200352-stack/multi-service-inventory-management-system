@@ -36,6 +36,28 @@ Chọn tên nhóm để đóng hoặc mở nhóm. Nút bên trái thanh trên c�
 - **Xuất Excel** lưu các dòng khớp bộ lọc và tìm kiếm trên tất cả các trang, theo thứ tự đã chọn. Hai trang thống kê có thêm dòng tổng. Các trang nhập, xuất, kiểm kê và lịch sử biến động cũng hỗ trợ xuất Excel.
 - Mở mã đơn rồi chọn **In đơn hàng**. Đơn được chấp nhận dùng giá lúc đặt. Trong kho, mở mã phiếu rồi chọn **In phiếu**. Với giao dịch bán hàng hoặc hoàn hàng, chọn **In phiếu** cạnh mã đơn để lấy đủ các dòng cùng loại của đơn đó. Hộp thoại in của trình duyệt cho phép chọn máy in hoặc lưu PDF khổ A4.
 
+## Chạy nhanh bằng Docker Compose
+
+Cài Docker Desktop hoặc Docker Engine kèm Compose. Khởi động Docker, mở terminal tại thư mục có `compose.yaml` rồi chạy lệnh dưới đây. Lần đầu cần mạng để tải ảnh .NET và gói NuGet.
+
+```sh
+docker compose up -d --build --wait
+docker compose ps
+```
+
+Mở [Stockflow trên máy](http://127.0.0.1:5180). Lệnh sau hiển thị tài khoản và mật khẩu khởi tạo riêng cho lần cài đặt này. Chỉ xem trên máy của bạn, tránh chiếu màn hình khi chạy lệnh.
+
+```sh
+docker compose exec orders cat /state/demo-accounts.txt
+```
+
+- **Dữ liệu** thuộc hai volume riêng `orders-data` và `inventory-data`. Kho mới có 6 sản phẩm khởi tạo. Docker không đọc thư mục `data/` của bản chạy trực tiếp. Nếu đã đổi mật khẩu trong ứng dụng, dùng mật khẩu mới.
+- **Kết nối** chỉ công bố cổng Order API trên 127.0.0.1. Orders gọi `http://inventory:5182` qua gRPC trong mạng Compose. Volume `service-key` chứa khóa nội bộ, được gắn chỉ đọc vào Orders.
+- **Kiểm tra** tại [trạng thái sẵn sàng](http://127.0.0.1:5180/health/ready). Khi hai dịch vụ đều hiện `healthy`, Order API đã gọi được Inventory. Nếu khởi động lỗi, xem `docker compose logs --tail=50`.
+- **Cổng bận** trên macOS/Linux có thể chạy `STOCKFLOW_PORT=5280 docker compose up -d --build --wait`, rồi mở `http://127.0.0.1:5280`. Dùng cùng biến khi chạy lại.
+- **Dừng** bằng `docker compose down`. Lần sau chạy `docker compose up -d --wait`. Giữ nguyên các volume để giữ dữ liệu, mật khẩu và khóa nội bộ. Tùy chọn `down -v` xóa các volume.
+- **Kiểm thử Docker** bằng `python3 scripts/test_compose.py` nếu có Python 3.9 trở lên. Công cụ tự tạo một dự án Compose thử nghiệm có tên và cổng riêng, kiểm tra đặt và hủy đơn, mất kết nối kho, khởi tạo lại container rồi dọn tài nguyên thử nghiệm.
+
 ## Chạy trên máy
 
 Yêu cầu: .NET SDK 10 và Python 3.9 trở lên. Node.js cần cho bộ kiểm thử; Git cần cho công cụ đóng gói. Không cần Docker hay thư viện Python bên ngoài. Trên macOS/Linux, vào thư mục dự án bằng `cd -P <duong-dan-du-an>` trước khi restore/build để dùng đường dẫn vật lý nhất quán.
@@ -196,7 +218,7 @@ python3 scripts/package_release.py
 
 Gói ZIP và file SHA-256 được tạo trong `artifacts/`, tên theo **dự án và commit**, không theo tuần. Công cụ chỉ xuất source tại HEAD, từ chối working tree chưa sạch, symlink và đường dẫn dữ liệu/khóa/binary sinh ra. Không lấy thư mục `data/`, backup hoặc mật khẩu demo. Đây là kiểm tra đường dẫn, không thay thế việc rà nội dung trước khi công khai.
 
-Giải nén ZIP vào thư mục mới rồi làm theo mục “Chạy trên máy”; cần restore/build, chưa phải bộ cài có sẵn runtime. Đối chiếu checksum trước khi dùng (macOS/Linux: `shasum -a 256 <ten-goi.zip>`). Công cụ không ghi đè gói có sẵn; dùng `--output artifacts/ban-khac` để chọn thư mục mới.
+Giải nén ZIP vào thư mục mới. Chọn “Chạy nhanh bằng Docker Compose” hoặc “Chạy trên máy” để build từ mã nguồn. Đối chiếu checksum trước khi dùng (macOS/Linux: `shasum -a 256 <ten-goi.zip>`). Công cụ không ghi đè gói có sẵn; dùng `--output artifacts/ban-khac` để chọn thư mục mới.
 
 ## Xử lý lỗi khởi động
 
