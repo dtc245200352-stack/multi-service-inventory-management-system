@@ -80,6 +80,28 @@ Lần chạy đầu, script tạo mật khẩu ngẫu nhiên trong `data/demo-ac
 
 Đây là các tài khoản nhân viên của cùng một cửa hàng: cả ba vai trò đều được tra cứu đơn và lịch sử kho. Phân quyền được thực thi ở API, bên cạnh việc ẩn nút không phù hợp trên giao diện.
 
+### Chạy và dừng từng dịch vụ độc lập
+
+Sau khi build, mở hai terminal tại thư mục dự án. Chạy một lệnh trong mỗi terminal, theo thứ tự bất kỳ. Nếu đang chạy chung bằng `python3 scripts/run.py`, dừng lệnh đó trước để giải phóng các cổng.
+
+```sh
+# Terminal 1
+python3 scripts/run.py --service orders
+
+# Terminal 2
+python3 scripts/run.py --service inventory
+```
+
+- Nhấn Ctrl+C trong terminal của dịch vụ cần dừng. Chạy lại đúng lệnh trong terminal đó để khởi động lại. Nếu dùng cổng hoặc `--data-dir` tùy chỉnh, giữ cùng cấu hình cho cả hai lệnh.
+- Kiểm tra riêng [Orders](http://localhost:5180/health) và [Inventory](http://localhost:5181/health). [Kiểm tra kết nối chung](http://localhost:5180/health/ready) trả 503 nếu Orders đang chạy nhưng chưa gọi được Inventory. Khi chạy chung, sau khi cả hai sẵn sàng, một dịch vụ thoát sẽ không kéo theo dịch vụ kia. Ctrl+C vẫn dừng các tiến trình do lệnh đó quản lý.
+- Với Docker Compose đã khởi động cả hai container, dùng `docker compose stop inventory` rồi `docker compose start inventory` để thử gián đoạn kho. Thay `inventory` bằng `orders` để thử theo chiều ngược lại.
+
+### Kiểm tra Circuit Breaker
+
+Đăng nhập bằng tài khoản quản trị, mở **Hệ thống → Trạng thái dịch vụ**. Dừng riêng Inventory, bấm **Làm mới** vài lần và quan sát mục **Circuit Breaker · Kho**. Sau 3 lỗi gRPC liên tiếp thuộc nhóm mất kết nối hoặc quá hạn, Orders ngừng gửi yêu cầu đến kho trong 5 giây. Màn hình thể hiện số lượt bị chặn tính từ khi Orders khởi động. Khởi động lại Inventory và bấm **Làm mới** sau thời gian chờ để kiểm tra kết nối.
+
+Trong lúc kho gián đoạn, vẫn tra cứu được đơn đã lưu. Yêu cầu tạo đơn hợp lệ qua API được lưu ở trạng thái `Pending` và trả HTTP 202. Tiến trình nền tự xử lý tiếp khi kho phục hồi. Chạy `python3 scripts/test_services.py` sau khi build để kiểm tra tự động trên dữ liệu tạm.
+
 | Thành phần | Địa chỉ | Dữ liệu do service sở hữu |
 | --- | --- | --- |
 | Client + Order API | http://localhost:5180 | `data/orders/orders.db` |
@@ -149,6 +171,8 @@ Nếu đã restore thành công, dùng `python3 scripts/verify.py --no-restore`.
 ```sh
 python3 scripts/test_integration.py
 python3 scripts/test_bootstrap.py
+python3 scripts/test_services.py
+dotnet tests/CircuitBreaker/bin/Debug/net10.0/CircuitBreaker.dll
 node scripts/test_draft.mjs
 ```
 
@@ -226,7 +250,7 @@ Giải nén ZIP vào thư mục mới. Chọn “Chạy nhanh bằng Docker Comp
 - **HTTP/2 is disabled**: bỏ biến môi trường tắt HTTP/2 dùng riêng cho restore; gRPC cần HTTP/2.
 - **Invalid demo-accounts.json**: khôi phục file cấu hình gốc. Không xóa file này để tạo mật khẩu mới trên DB đã có.
 - **Build output is missing**: chạy restore và build trước.
-- **Services did not become ready**: xem lỗi service phía trên; runner dừng cả hai tiến trình thay vì báo khởi động thành công.
+- Khi gặp **Startup check failed**, xem lỗi dịch vụ phía trên. Lệnh chạy chỉ dừng các tiến trình do chính lệnh đó khởi động.
 
 ## Demo riêng và sao lưu/khôi phục
 

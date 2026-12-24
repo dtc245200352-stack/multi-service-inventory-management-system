@@ -5,4 +5,5 @@
     <Project Path="src/Orders.Service/Orders.Service.csproj" />
   </Folder>
   <Project Path="tests/GrpcBoundary/GrpcBoundary.csproj" />
+  <Project Path="tests/CircuitBreaker/CircuitBreaker.csproj" />
 </Solution>

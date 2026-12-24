@@ -41,13 +41,28 @@ public sealed class OrderProcessor(OrderStore store, Inventory.InventoryClient i
         }
     }
 }
-public sealed class OrderRecovery(OrderStore store, OrderProcessor processor, ILogger<OrderRecovery> logger) : BackgroundService
+public sealed class OrderRecovery(OrderStore store, OrderProcessor processor, InventoryCircuitBreaker circuit, ILogger<OrderRecovery> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            try { foreach (var id in store.ReturnsDue()) await processor.Refund(id, stoppingToken); foreach (var id in store.Pending()) await processor.Process(id, stoppingToken); }
+            try
+            {
+                // Do not consume retry attempts for a whole batch while the circuit is open.
+                if (circuit.CanAttempt)
+                    foreach (var id in store.ReturnsDue())
+                    {
+                        if (!circuit.CanAttempt) break;
+                        await processor.Refund(id, stoppingToken);
+                    }
+                if (circuit.CanAttempt)
+                    foreach (var id in store.Pending())
+                    {
+                        if (!circuit.CanAttempt) break;
+                        await processor.Process(id, stoppingToken);
+                    }
+            }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested) { logger.LogWarning("Recovery will retry after {Error}", ex.GetType().Name); }
             await Task.Delay(1000, stoppingToken);
         }

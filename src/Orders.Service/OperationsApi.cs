@@ -95,7 +95,7 @@ public static class OperationsApi
 }
 
 // Keep only actual observations from this process. A transport outage makes the remote DB unknown.
-public sealed class ServiceMonitor(OrderStore orders, Inventory.InventoryClient inventory) : BackgroundService
+public sealed class ServiceMonitor(OrderStore orders, Inventory.InventoryClient inventory, InventoryCircuitBreaker circuit) : BackgroundService
 {
     private readonly SemaphoreSlim gate = new(1);
     private readonly Queue<object> changes = new();
@@ -130,7 +130,7 @@ public sealed class ServiceMonitor(OrderStore orders, Inventory.InventoryClient 
                 if (changes.Count > 50) changes.Dequeue();
             }
             return new { CreatedAt = now, OrderMs = summary == null ? (double?)null : orderMs, GrpcMs = grpcMs,
-                InventoryMs = inventoryMs, Orders = summary, Changes = changes.Reverse().ToArray() };
+                InventoryMs = inventoryMs, Circuit = circuit.Snapshot(), Orders = summary, Changes = changes.Reverse().ToArray() };
         }
         finally { gate.Release(); }
     }

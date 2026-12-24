@@ -514,8 +514,13 @@ export function createWorkspace({$,node,button,api,labels,money,roleNames,notice
  }
  function services(d,elapsed){
   const measured=[['Order API · yêu cầu hiện tại',elapsed],['Order DB · tổng hợp đơn',d.orderMs],['Inventory Service · gRPC',d.grpcMs],['Inventory DB · qua gRPC',d.inventoryMs]];
-  const queue=d.orders;
+  const queue=d.orders,circuit=d.circuit;
+  const state={Closed:'Cho phép gọi kho',Open:'Tạm ngắt',HalfOpen:'Thử kết nối lại'}[circuit.state];
+  const detail=circuit.state==='Open'?'Có thể thử lại từ '+date(d.createdAt+circuit.retryAfterSeconds*1000):
+   circuit.state==='HalfOpen'?'Chỉ cho phép một yêu cầu thử':'Lỗi kết nối liên tiếp '+circuit.consecutiveFailures+'/'+circuit.failureThreshold;
   area.replaceChildren(metrics(['Đang xác nhận',queue?.pending??'—'],['Đã thử và đang chờ',queue?.retrying??'—'],['Đang hoàn kho',queue?.cancelling??'—']),
+   group('panel pad',group('panel-toolbar',node('h2','','Circuit Breaker · Kho'),badge(state,circuit.state==='Closed'?'':'out')),
+    node('p','muted',detail+' · Đã chặn '+number(circuit.blockedCalls)+' lượt gọi từ khi dịch vụ đơn hàng khởi động.')),
    group('panel',group('panel-toolbar',node('h2','','Kết nối lúc '+date(d.createdAt))),
     table(['Thành phần','Kết quả','Thời gian'],measured.map(([title,ms])=>[title,ms==null?badge('Chưa xác nhận','out'):badge('Hoạt động'),ms==null?'—':ms.toFixed(2)+' ms']))),
    grid('Thay đổi từ khi khởi động dịch vụ',['Thời gian','Sự kiện'],d.changes,x=>[date(x.createdAt),x.description]));

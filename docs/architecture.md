@@ -20,6 +20,20 @@ Lỗi mạng/timeout không được coi là thiếu hàng. Order lưu Pending t
 
 CheckStock chỉ là kết quả tại thời điểm kiểm tra. DeductStock kiểm tra lại trong transaction và là quyết định cuối cùng. Không dựa vào kiểm tra trước đó để trừ hàng mà không có điều kiện.
 
+## Ngắt và khôi phục kết nối kho
+
+Orders dùng chung một Circuit Breaker cho các lời gọi gRPC bất đồng bộ đến Inventory, kể cả kiểm tra kết nối và tiến trình phục hồi. Trạng thái nằm trong bộ nhớ từng tiến trình Orders. Khởi động lại Orders đặt lại bộ đếm và giữ nguyên các đơn đang chờ trong cơ sở dữ liệu.
+
+| Trạng thái | Hành vi |
+| --- | --- |
+| Closed | Gửi yêu cầu bình thường. Ba lỗi liên tiếp `Unavailable` hoặc `DeadlineExceeded` chuyển sang Open. Phản hồi thành công hoặc lỗi nghiệp vụ đặt lại bộ đếm. |
+| Open | Trong 5 giây, chặn ngay tại Orders và trả lỗi gRPC `Unavailable` cho bên gọi nội bộ. Các lượt bị chặn không kéo dài thời gian chờ. |
+| HalfOpen | Sau thời gian chờ, chỉ một yêu cầu được đi qua. Nếu lỗi kết nối vẫn còn, chờ thêm 5 giây. Khi nhận phản hồi thành công hoặc lỗi nghiệp vụ, chuyển về Closed. |
+
+Yêu cầu bị hủy bởi bên gọi không tính là lỗi kết nối. Nếu đó là yêu cầu thử, lượt tiếp theo được phép thử tiếp. Kết quả từ các yêu cầu bắt đầu trước khi ngắt không thể làm thay đổi trạng thái mới. Tiến trình phục hồi tạm dừng lấy thêm đơn trong lúc chặn. Việc gửi lại đơn và hoàn kho vẫn dùng biên nhận theo mã đơn.
+
+`GET /services` dành cho Admin trả thêm `circuit` gồm `state`, `consecutiveFailures`, `failureThreshold`, `retryAfterSeconds` và `blockedCalls`. Truy vấn này cũng đo kết nối nên có thể là yêu cầu thử. Lệnh chạy độc lập dùng `/health` của từng dịch vụ để kiểm tra khởi động. Lệnh chạy chung dùng `/health/ready` để xác nhận toàn bộ đường truyền.
+
 ## Inventory DB
 
 Products: Id, Sku(unique), Name, PriceVnd, Stock, Version, IsActive.

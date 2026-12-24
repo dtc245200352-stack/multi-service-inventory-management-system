@@ -46,7 +46,10 @@ var serviceKey = builder.Configuration["InternalServiceKey"];
 if (string.IsNullOrWhiteSpace(serviceKey) || serviceKey.Length < 32) throw new InvalidOperationException("InternalServiceKey must have at least 32 characters.");
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
 builder.Services.AddSingleton(GrpcChannel.ForAddress(builder.Configuration["InventoryUrl"] ?? "http://localhost:5182"));
-builder.Services.AddSingleton(sp => new Inventory.InventoryClient(sp.GetRequiredService<GrpcChannel>().Intercept(new ServiceKeyClientInterceptor(serviceKey))));
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<InventoryCircuitBreaker>();
+builder.Services.AddSingleton(sp => new Inventory.InventoryClient(sp.GetRequiredService<GrpcChannel>()
+    .Intercept(sp.GetRequiredService<InventoryCircuitBreaker>(), new ServiceKeyClientInterceptor(serviceKey))));
 builder.Services.AddSingleton<ServiceMonitor>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ServiceMonitor>());
 builder.Services.AddSingleton<OrderStore>(); builder.Services.AddSingleton<OrderProcessor>(); builder.Services.AddHostedService<OrderRecovery>();
