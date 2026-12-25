@@ -34,6 +34,7 @@ def main():
         ('Verify fresh startup and restart', [sys.executable, 'scripts/test_bootstrap.py']),
         ('Verify circuit transitions and concurrency', ['dotnet', 'tests/CircuitBreaker/bin/Debug/net10.0/CircuitBreaker.dll']),
         ('Verify independent service recovery', [sys.executable, 'scripts/test_services.py']),
+        ('Verify traces, recovery, reconciliation and price changes', [sys.executable, 'scripts/test_operations.py']),
         ('Verify sample shop and rollback', [sys.executable, 'scripts/test_seed_demo.py']),
         ('Verify REST, gRPC, recovery and account security', [sys.executable, 'scripts/test_integration.py']),
     ])

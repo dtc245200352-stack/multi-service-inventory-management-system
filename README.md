@@ -29,6 +29,20 @@ Chọn tên nhóm để đóng hoặc mở nhóm. Nút bên trái thanh trên c�
 - Khi có gián đoạn, ứng dụng hiển thị cảnh báo và cho phép **Thử lại** việc tải dữ liệu. Lúc đang xem trang, ứng dụng kiểm tra lại sau mỗi 5 giây nếu không nhập liệu hoặc mở hộp thoại. Khi kho mất kết nối, chuông vẫn hiển thị cập nhật đơn nếu dịch vụ đơn hàng hoạt động.
 - Nếu quản trị viên đổi quyền, phiên cũ bị thu hồi. Nếu đổi tài khoản ở thẻ khác, hãy tải lại trang để dùng đúng tài khoản.
 
+## Theo dõi giao dịch và xử lý gián đoạn
+
+Đăng nhập bằng tài khoản quản trị, mở nhóm **Hệ thống** rồi chọn một trong ba trang sau. Bấm **Làm mới** để lấy số liệu mới nhất.
+
+- **Truy vết giao dịch** cho phép tìm theo mã đơn, mã truy vết hoặc thao tác. Chọn mã truy vết trên dòng `POST /orders` để xem thời gian xử lý của Orders và Inventory trong các bước `CheckStock` và `DeductStock`. P95 là mức thời gian mà 95% lượt gọi trong mẫu không vượt quá.
+- **Đơn cần xử lý** liệt kê đơn đang xác nhận và đơn đang hoàn kho. Kiểm tra nguyên nhân của các đơn tạm dừng hoặc chờ từ một phút. Sau khi xử lý nguyên nhân, chọn **Thử lại** để lên lịch xử lý bằng mã đơn gốc. Hành động này được ghi vào nhật ký.
+- **Đối soát giao dịch** kiểm tra biên nhận, giá, số lượng trừ và hoàn kho qua gRPC. Đơn đang xử lý được đếm riêng. Trang chỉ đọc dữ liệu. Nếu có chênh lệch, kiểm tra lại sau khi các giao dịch đang chạy kết thúc.
+
+### Xác nhận giá và khôi phục phiếu
+
+Khi xác nhận đơn trên web, mỗi dòng gửi kèm giá đã hiển thị trong `expectedPriceVnd`. Nếu kho đã đổi giá, đơn bị từ chối và tồn kho giữ nguyên. Kiểm tra lại giá trong giỏ rồi xác nhận một đơn mới. Với đơn được xử lý sau gián đoạn, mở chi tiết đơn bị từ chối và chọn **Xem lại giá trong giỏ** khi giỏ trống. Client API cũ có thể bỏ qua trường này để sử dụng giá hiện hành tại kho.
+
+Nếu chưa nhận được phản hồi khi ghi phiếu, mở lại trang nhập, xuất hoặc kiểm kê trên cùng trình duyệt và tài khoản. Chọn **Xem phiếu và thử lại** để gửi lại đúng mã. Mỗi tài khoản giữ tối đa một phiếu chưa xác nhận trên trình duyệt. Không xóa bộ nhớ trang khi chưa kiểm tra sổ kho.
+
 ## Thống kê, xuất Excel và in chứng từ
 
 - Trong **Thống kê**, chọn hôm nay, 7 ngày, 30 ngày, tháng này hoặc tháng trước. Với khoảng tùy chọn, nhập hai ngày rồi bấm **Xem thống kê**. Hệ thống tính cả ngày đầu và ngày cuối theo giờ địa phương.
@@ -74,7 +88,7 @@ Lần chạy đầu, script tạo mật khẩu ngẫu nhiên trong `data/demo-ac
 
 | Tài khoản | Quyền |
 | --- | --- |
-| admin | Toàn bộ nghiệp vụ và 4 trang quản trị hệ thống |
+| admin | Toàn bộ nghiệp vụ và 7 trang quản trị hệ thống |
 | warehouse | Quản lý hàng hóa và kho, xem đơn hàng và thống kê |
 | sales | Tra cứu hàng hóa, tồn và cảnh báo, quản lý khách, tạo và hủy đơn, thống kê đơn hàng |
 
@@ -172,9 +186,21 @@ Nếu đã restore thành công, dùng `python3 scripts/verify.py --no-restore`.
 python3 scripts/test_integration.py
 python3 scripts/test_bootstrap.py
 python3 scripts/test_services.py
+python3 scripts/test_operations.py
 dotnet tests/CircuitBreaker/bin/Debug/net10.0/CircuitBreaker.dll
 node scripts/test_draft.mjs
 ```
+
+### Kiểm thử tải cục bộ
+
+```sh
+python3 scripts/test_load.py --orders 100 --workers 12
+python3 scripts/test_load.py --orders 1000 --workers 12
+```
+
+Mỗi lần chạy tạo cửa hàng tạm và hai tiến trình riêng, khởi tạo tồn bằng một nửa số đơn. Mỗi đơn mua một sản phẩm. Công cụ kiểm tra số đơn duy nhất, số chấp nhận, số từ chối, tồn cuối và kết quả đối soát. Thời gian đo bao gồm yêu cầu HTTP tạo đơn, loại trừ khởi động, đăng nhập và đối soát. `--workers` là số luồng gửi đồng thời, `--orders` là tổng số đơn. Chỉ dùng các số đo này để so sánh trên cùng môi trường.
+
+### Kiểm thử tích hợp
 
 Script khởi động hai tiến trình .NET thật trên cổng tạm, dùng gRPC thật và hai database tạm. Bộ kiểm tra hiện định nghĩa 133 ca về nghiệp vụ, cạnh tranh tồn, retry, dữ liệu sau restart, tìm kiếm/lịch sử, đăng nhập/phân quyền, sản phẩm ngừng bán, khóa gRPC, nâng cấp schema, danh tính người thao tác, thống kê, đổi mật khẩu/thu hồi phiên và sao lưu/khôi phục cả hai dịch vụ. Xem các lần kiểm tra trước trong [verification.md](docs/verification.md). Kiểm tra giỏ nháp cần Node.js và không cài thêm thư viện. `test_bootstrap.py` chạy runner trên dữ liệu mới, đăng nhập cả ba vai trò, rồi kiểm tra khởi động lại không tạo trùng dữ liệu. Các kiểm thử dùng thư mục và cổng tạm; dữ liệu demo của bạn không bị thay đổi.
 
@@ -200,6 +226,10 @@ Script khởi động hai tiến trình .NET thật trên cổng tạm, dùng gR
 | POST | `/warehouse/documents` | Phiếu nhập, xuất hoặc kiểm kê của Admin/Warehouse |
 | GET | `/warehouse/ledger` | Sổ kho Admin/Warehouse theo from, until, page, 500 dòng/trang |
 | GET, POST, PATCH | `/staff`, `/staff/{id}` | Admin quản lý nhân viên |
+| GET | `/system/traces` | Admin tra cứu các bước xử lý và thống kê gRPC |
+| GET | `/system/recovery` | Admin tra cứu lỗi và đơn chờ |
+| POST | `/system/recovery/{id}/retry` | Admin lên lịch thử lại, HTTP 202 khi đã ghi nhận |
+| GET | `/system/reconciliation` | Admin so sánh đơn với biên nhận và biến động kho |
 | GET | `/services`, `/activity` | Admin theo dõi dịch vụ và hoạt động |
 | PATCH | `/settings` | Admin đổi name, low, high |
 | GET | `/orders` | 100 đơn gần nhất (giữ tương thích) |

@@ -121,3 +121,13 @@ Trình duyệt tổng hợp sổ từ đầu kỳ theo ngày địa phương. T�
 Order Service lưu yêu cầu hủy và người thao tác ở trạng thái Cancelling trước khi gọi ReturnOrder qua gRPC. Inventory dùng biên nhận trừ hàng gốc để hoàn toàn bộ số lượng. Khóa duy nhất theo mã đơn và giao dịch ghi biến động cùng biên nhận hoàn ngăn việc cộng trùng. Khi xác nhận thành công, Order chuyển sang Cancelled. Nếu mất phản hồi, tiến trình nền tiếp tục từ bản ghi đang chờ. OrderViewData kết hợp đơn và trạng thái hủy để giữ lịch sử gốc. Thống kê theo ngày tạo dùng trạng thái hiện tại của đơn.
 
 Trạng thái dịch vụ lấy mẫu mỗi 15 giây và khi quản trị viên yêu cầu. Lịch sử gồm tối đa 50 thay đổi kể từ khi tiến trình khởi động. Thời gian đo Inventory DB bao gồm lượt gọi gRPC. Khi mất kết nối, hệ thống chưa thể xác định trạng thái DB từ xa.
+
+## Truy vết và đối soát giữa hai dịch vụ
+
+Orders tạo các bước xử lý bằng .NET Activity và trả `X-Trace-Id` cho các yêu cầu nghiệp vụ. Ngữ cảnh W3C được truyền qua HTTP/2. Inventory trả mã truy vết, mã bước và thời lượng thực thi qua gRPC trailers. Orders chỉ ghép số đo từ xa khi mã truy vết trùng nhau. Công việc nền có lượt truy vết riêng, liên kết bằng mã đơn. Khi mạch ngắt hoặc mất phản hồi, giao diện không hiển thị số đo từ xa cho lượt gọi đó.
+
+Orders lưu tối đa 2.000 bước gần nhất trong RAM, xóa khi tiến trình dừng. Thống kê tính trên các lượt gRPC trong mẫu, gồm các lần bị chặn và các lỗi trả về. Đơn bị từ chối vì thiếu hàng nhưng nhận phản hồi bình thường vẫn được tính là gọi gRPC thành công. Dữ liệu không lưu nội dung yêu cầu, thông tin đăng nhập hay tên khách hàng.
+
+Bảng RecoveryFailures lưu số lỗi và mã lỗi cuối theo đơn và giai đoạn. `NextAttemptAt=-1` tạm dừng tự động với lỗi cần can thiệp. Quản trị viên có thể đưa lịch về 0 để tiến trình nền thử lại. Khi hoàn tất, đơn tự biến mất khỏi danh sách cần xử lý. Không trừ hoặc hoàn bằng một mã đơn mới.
+
+Đối soát đọc Order DB rồi gọi `ListReceipts` theo từng lô tối đa 64 mã. Inventory kết hợp biên nhận trừ, biên nhận hoàn và biến động có mã đơn để phát hiện cả bản ghi thiếu đơn. Orders so sánh các dòng sản phẩm, số lượng, giá và từng biến động của đơn đã chốt. Đơn đang xử lý được tách riêng. Hai dịch vụ không khóa chéo nên kết quả có thể thay đổi nếu có giao dịch mới trong lúc đọc. Nếu không liên lạc được với kho, API báo lỗi và không công bố kết quả một phần.
