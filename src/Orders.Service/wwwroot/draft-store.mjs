@@ -30,3 +30,36 @@ export function createDraftStorage(storage, userId) {
     clearPending() { storage.removeItem(key + ':pending'); }
   };
 }
+
+// Preserve the exact payload, including versions and document ID, across browser restarts.
+export function warehouseDraft(storage,userId){
+  const key='stockflow:v1:'+userId+':warehouse';
+  function read(){
+    const raw=storage.getItem(key);
+    if(!raw)return null;
+    const body=JSON.parse(raw);
+    if(!uuid.test(body?.id)||!['in','out','count'].includes(body.kind)||!Array.isArray(body.lines)||
+       !body.lines.length||body.lines.length>50||!body.lines.every(l=>uuid.test(l?.productId)&&Number.isInteger(l.quantity)&&Number.isInteger(l.version)))
+      throw Error('Phiếu lưu trong trình duyệt không hợp lệ. Kiểm tra sổ kho trước khi lập phiếu mới.');
+    return body;
+  }
+  function clear(id){
+    if(read()?.id===id)storage.removeItem(key);
+  }
+  async function submit(body,send){
+    const pending=read();
+    if(pending&&JSON.stringify(pending)!==JSON.stringify(body))throw Error('Còn phiếu chưa rõ kết quả. Kiểm tra phiếu đã gửi trước.');
+    storage.setItem(key,JSON.stringify(body));
+    let result;
+    try{
+      result=await send(body);
+      if(result?.id!==body.id)throw Error('Chưa xác nhận đúng mã phiếu.');
+    }catch(error){
+      if([400,404,409,413].includes(error.status))clear(body.id);
+      throw error;
+    }
+    clear(body.id);
+    return result;
+  }
+  return {read,submit};
+}

@@ -61,6 +61,16 @@ def verify(services, data):
     check(admin.call(path)[1]['status']=='Cancelled' and not admin.call('/system/recovery')[1]
           and admin.call(retry,'POST',{})[0]==409 and admin.call(audit)[1]['matched']==1,
           'Recovered return matches both movements and cannot be retried after completion')
+    quoted = dict(customerName='Khách xem giá',items=[dict(productId=pid,quantity=1,expectedPriceVnd=22000)])
+    status, rejected = sales.call('/orders', 'POST', quoted, 'old-quote')
+    check(status == 201 and rejected['priceChanged'] and rejected['status']=='Rejected'
+          and next(p for p in admin.call('/products')[1] if p['id']==pid)['stock']==1000000000,
+          'Stale quote rejects the sale without deducting inventory')
+    quoted['items'][0]['expectedPriceVnd']=23000
+    check(sales.call('/orders','POST',quoted,'old-quote')[0]==409, 'Changed price requires new confirmation')
+    confirmed = sales.call('/orders','POST',quoted,'new-quote')[1]
+    check(confirmed['totalVnd']==23000 and sales.call('/orders','POST',quoted,'new-quote')[1]['id']==confirmed['id']
+          and admin.call(audit)[1]['matched']==3, 'Confirmed price is enforced with replay and reconciliation')
     # Inject inconsistencies in this disposable fixture only.
     with sqlite3.connect(data/'inventory/inventory.db') as db:
         db.execute("UPDATE StockMovements SET Delta=-3 WHERE OrderId=? AND Delta<0",(oid,))

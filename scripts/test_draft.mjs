@@ -15,3 +15,18 @@ entries.set('stockflow:v1:a:draft','{broken');assert.deepEqual(a.loadDraft(),{cu
 entries.set('stockflow:v1:a:pending',JSON.stringify({key:id,body:{customerName:'X',items:[]}}));assert.equal(a.loadPending(),null);
 a.clearPending();assert.equal(a.loadPending(),null);
 console.log('PASS: reload recovery, account isolation, pending recovery, invalid/corrupt data and clearing pending');
+import { warehouseDraft } from '../src/Orders.Service/wwwroot/draft-store.mjs';
+const doc={id,kind:'in',lines:[{productId:id,quantity:2,version:1}]};
+const docs=warehouseDraft(storage,'a');
+await assert.rejects(docs.submit(doc,async()=>{throw Error('offline');}));
+const restored=warehouseDraft(storage,'a');
+assert.deepEqual(restored.read(),doc);
+assert.equal(warehouseDraft(storage,'b').read(),null);
+await assert.rejects(restored.submit({...doc,kind:'out'},async()=>({id})));
+await assert.rejects(restored.submit(doc,async()=>({id:'wrong'})));
+assert.deepEqual(restored.read(),doc);
+assert.ok((await restored.submit(doc,async payload=>({id:payload.id,replayed:true}))).replayed);
+assert.equal(restored.read(),null);
+await assert.rejects(restored.submit(doc,async()=>{throw Object.assign(Error('stale'),{status:409});}));
+assert.equal(restored.read(),null);
+console.log('PASS: pending warehouse documents survive disconnects, reloads and account switches, then replay safely');

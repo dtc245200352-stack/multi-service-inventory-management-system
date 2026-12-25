@@ -25,7 +25,13 @@ public sealed class OrderProcessor(OrderStore store, Inventory.InventoryClient i
     {
         using var span = new System.Diagnostics.Activity("Order.Process").SetTag("order.id", id).Start();
         var order = store.Get(id); if (order is null || order.Status != "Pending" || order.NextAttemptAt < 0) return;
-        var request = new DeductionRequest { OrderId = id, Actor = new() { Id = order.CreatedById, Name = order.CreatedByName } }; request.Items.AddRange(order.RequestedItems.Select(i => new StockItem { ProductId = i.ProductId, Quantity = i.Quantity }));
+        var request = new DeductionRequest { OrderId = id, Actor = new() { Id = order.CreatedById, Name = order.CreatedByName } };
+        foreach (var item in order.RequestedItems)
+        {
+            var line = new StockItem { ProductId = item.ProductId, Quantity = item.Quantity };
+            if (item.ExpectedPriceVnd is long price) line.ExpectedPriceVnd = price;
+            request.Items.Add(line);
+        }
         try
         {
             var check = new StockRequest(); check.Items.AddRange(request.Items);

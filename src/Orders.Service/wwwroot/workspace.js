@@ -1,3 +1,4 @@
+import { warehouseDraft } from './draft-store.mjs';
 import {levels,stockAlerts} from './notifications.mjs';
 import {icon,initControls,fold,collator,stockLevel} from './interface.mjs';
 import { exportSheet, stockBalance } from './statistics.mjs';
@@ -152,7 +153,14 @@ export function createWorkspace({$,node,button,api,labels,money,roleNames,notice
   if(['balance','sales'].includes(id))return statistics(id);
   if(id==='create')customers(data);
   if(['in','out','ledger','count'].includes(id)){
-   const rows=await ledger();if(token===generation)movements(id,rows);return;
+   try{
+    const rows=await ledger();if(token===generation)movements(id,rows);
+   }catch(e){
+    if(token!==generation)return;
+    loadFailed=true;area.replaceChildren(node('p','sync-warning',e.message));
+   }
+   if(token===generation)showUnconfirmed();
+   return;
   }
   const [directoryData,items]=await Promise.all([api('/directory'),['category','stock','alerts'].includes(id)?api('/products'):null]);
   if(token!==generation)return;
@@ -298,7 +306,7 @@ export function createWorkspace({$,node,button,api,labels,money,roleNames,notice
   const handle=build(form);error.setAttribute('role','alert');form.append(error,submit);body.append(form);
   const close=dialog.querySelector('button');dialog.oncancel=e=>{if(submit.disabled)e.preventDefault();};
   form.onsubmit=async e=>{
-   e.preventDefault();submit.setAttribute('aria-busy','true');submit.disabled=close.disabled=true;error.textContent='';
+   e.preventDefault();if(submit.disabled)return;submit.setAttribute('aria-busy','true');submit.disabled=close.disabled=true;error.textContent='';
    try{
     const message=await handle();
     if(!user()||epoch!==generation)return;
@@ -422,9 +430,41 @@ export function createWorkspace({$,node,button,api,labels,money,roleNames,notice
    group('',m.kind==='initial'?kinds.initial:m.kind==='sale'?'Xuất theo đơn':m.reason,m.supplier?node('small','',m.supplier+' · '+money(m.unitCost)):''),m.actor
   ],selector('Tất cả nghiệp vụ',Object.fromEntries([...new Set(rows.map(r=>r.kind))].map(k=>[k,kinds[k]])),r=>r.kind),prepareExport));
  }
+ function warehouseStore(){
+  return warehouseDraft(window.localStorage,user().id);
+ }
+ function showUnconfirmed(){
+  const store=warehouseStore(),pending=store.read();
+  if(!pending)return;
+  const retry=button('Xem phiếu và thử lại','secondary',()=>reviewDocument(store,pending));
+  area.prepend(group('panel pad',group('panel-toolbar',node('h2','','Phiếu chưa xác nhận · '+short(pending.id)),retry),
+   node('p','muted',kinds[pending.kind]+' · '+pending.lines.length+' mặt hàng. Gửi lại đúng mã để tránh ghi trùng.')));
+ }
+ function reviewDocument(store,pending){
+  formDialog('Kiểm tra phiếu '+short(pending.id),form=>{
+   form.append(node('p','',kinds[pending.kind]+' · '+pending.reason),table(['Sản phẩm','Số lượng'],pending.lines.map(l=>[
+    products().find(p=>p.id===l.productId)?.name||l.productId,l.quantity])),
+    node('p','muted','Nếu kho chưa nhận phiếu, thao tác này sẽ ghi phiếu gốc. Nếu đã nhận, số lượng sẽ giữ nguyên.'));
+   return async()=>{
+    try{return await sendDocument(store,pending);}
+    catch(error){
+     if([400,404,409,413].includes(error.status)&&form.isConnected){
+      dialog.close();navigate(active);notice(error.message,true);
+     }
+     throw error;
+    }
+   };
+  },'Gửi lại phiếu gốc',true);
+ }
+ async function sendDocument(store,body){
+  const result=await store.submit(body,payload=>save('/warehouse/documents',payload));
+  return 'Đã ghi phiếu '+short(result.id)+(result.replayed?' · Phiếu đã lưu trước đó, số lượng giữ nguyên.':'.');
+ }
  async function documentForm(kind,initial=''){
   const token=generation;
   try{
+   const store=warehouseStore(),existing=store.read();
+   if(existing){reviewDocument(store,existing);return;}
    const [items,dir]=await Promise.all([api('/products'),api('/directory')]);if(token!==generation)return;
    if(!items.length)throw Error('Thêm sản phẩm trước khi lập phiếu.');
    const count=kind==='count',incoming=kind==='in';
@@ -459,21 +499,16 @@ export function createWorkspace({$,node,button,api,labels,money,roleNames,notice
     }
     const add=button('＋ Thêm dòng','secondary',()=>addRow());
     form.append(lines,group('panel-toolbar',add,summary));addRow(initial);
-    let pending;
     return async()=>{
      if(!rows.size)throw Error('Thêm ít nhất một mặt hàng.');
      const list=[...rows.values()].map(r=>({productId:r.select.value,quantity:Number(r.qty.value),unitCost:Number(r.cost.value||0),version:items.find(x=>x.id===r.select.value).version}));
      if(new Set(list.map(r=>r.productId)).size!==list.length)throw Error('Chọn mỗi sản phẩm một lần.');
      const body={id,kind,supplierId:supplier.value||'',reason:reason.value,lines:list};
-     if(pending&&pending!==JSON.stringify(body))throw Error('Chưa có kết quả phiếu trước. Kiểm tra sổ kho trước khi lập phiếu khác.');
-     pending=JSON.stringify(body);
-     try{
-      const result=await save('/warehouse/documents',body);
-      return 'Đã ghi phiếu '+short(result.id)+(result.replayed?' · Phiếu đã lưu trước đó, số lượng giữ nguyên.':'.');
-     }catch(e){
-      if(e.status&&e.status<500)pending=null;
-      else for(const control of form.querySelectorAll('input,select,button[type=button]'))control.disabled=true;
-      throw Error(e.message+(pending?' Gửi lại cùng phiếu '+short(id)+' để kiểm tra kết quả.':''));
+     try{return await sendDocument(store,body);}
+     catch(e){
+      if(store.read()?.id!==id)throw e;
+      for(const control of form.querySelectorAll('input,select,button[type=button]'))control.disabled=true;
+      throw Error(e.message+' Phiếu '+short(id)+' đã lưu trên trình duyệt. Thử lại với đúng mã này.');
      }
     };
    },'Ghi phiếu',true);

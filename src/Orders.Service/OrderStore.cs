@@ -2,11 +2,15 @@ using Microsoft.Data.Sqlite;
 using System.Text.Json;
 namespace Stockflow.Orders;
 
-public sealed record OrderItem(string ProductId, int Quantity);
+public sealed record OrderItem(string ProductId, int Quantity,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    long? ExpectedPriceVnd = null);
 public sealed record CreateOrder(string? CustomerName, List<OrderItem>? Items, string? CustomerId = null);
 public sealed record OrderLineView(string ProductId, string Sku, string Name, int Quantity, long PriceVnd);
 public sealed record OrderView(string Id, string CustomerName, string Status, string Reason, List<OrderItem> RequestedItems, List<OrderLineView> Lines, int Attempts, long CreatedAt, long UpdatedAt, string CreatedById, string CreatedByName, long NextAttemptAt, string CustomerId)
 {
+    public bool PriceChanged => Status == "Rejected" && RequestedItems.Any(i => i.ExpectedPriceVnd.HasValue &&
+        Lines.Any(line => line.ProductId == i.ProductId && line.PriceVnd != i.ExpectedPriceVnd));
     public long TotalVnd => Status == "Accepted" ? Lines.Sum(i => i.PriceVnd * i.Quantity) : 0;
 }
 public sealed record OrderPage(List<OrderView> Items, long Total, long TotalAll, int Page, int PageSize);

@@ -29,7 +29,7 @@ message Product { string id = 1; string sku = 2; string name = 3; int64 price_vn
 message ProductList { repeated Product products = 1; }
 message NewProduct { string sku = 1; string name = 2; int64 price_vnd = 3; int32 initial_stock = 4; Actor actor = 5; string category_id = 6; string unit = 7; string image = 8; }
 message StockAdjustment { string product_id = 1; int32 delta = 2; int64 expected_version = 3; string reason = 4; Actor actor = 5; }
-message StockItem { string product_id = 1; int32 quantity = 2; }
+message StockItem { string product_id = 1; int32 quantity = 2; optional int64 expected_price_vnd = 3; }
 message StockRequest { repeated StockItem items = 1; }
 message StockCheck { bool sufficient = 1; string reason = 2; }
 message DeductionRequest { string order_id = 1; repeated StockItem items = 2; Actor actor = 3; }

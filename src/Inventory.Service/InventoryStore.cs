@@ -153,7 +153,8 @@ public sealed partial class InventoryStore
         if (!Guid.TryParse(request.OrderId, out _)) throw Error(StatusCode.InvalidArgument, "OrderId không hợp lệ.");
         request.OrderId = Guid.Parse(request.OrderId).ToString();
         var items = Validate(request.Items);
-        var canonical = string.Join(";", items.Select(i => $"{i.ProductId}:{i.Quantity}"));
+        var canonical = string.Join(";", items.Select(i => i.HasExpectedPriceVnd
+            ? $"{i.ProductId}:{i.Quantity}:{i.ExpectedPriceVnd}" : $"{i.ProductId}:{i.Quantity}"));
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
         using (var previous = Command(db, tx, "SELECT RequestHash,ResultJson FROM Deductions WHERE OrderId=$id", ("$id", request.OrderId)))
@@ -172,6 +173,11 @@ public sealed partial class InventoryStore
             var product = Find(db, tx, item.ProductId);
             if (product is null) { result.Accepted = false; result.Reason = "Sản phẩm không tồn tại."; break; }
             result.Lines.Add(new OrderLine { ProductId = product.Id, Sku = product.Sku, Name = product.Name, Quantity = item.Quantity, PriceVnd = product.PriceVnd });
+            if (item.HasExpectedPriceVnd && item.ExpectedPriceVnd != product.PriceVnd)
+            {
+                result.Accepted = false;
+                result.Reason = $"Giá {product.Sku} đã thay đổi. Vui lòng kiểm tra và xác nhận lại đơn.";
+            }
             if (!product.IsActive) { result.Accepted = false; result.Reason = $"Sản phẩm ngừng kinh doanh: {product.Sku}."; }
             if (product.Stock < item.Quantity) { result.Accepted = false; result.Reason = $"Không đủ hàng: {product.Sku}."; }
         }
@@ -189,7 +195,8 @@ public sealed partial class InventoryStore
         var list = items.ToList();
         if (list.Count is < 1 or > 50 || list.Any(i => !Guid.TryParse(i.ProductId, out _) || i.Quantity is < 1 or > 1000) || list.Select(i => Guid.Parse(i.ProductId)).Distinct().Count() != list.Count)
             throw Error(StatusCode.InvalidArgument, "Đơn cần 1–50 sản phẩm khác nhau, số lượng mỗi dòng từ 1–1000.");
-        return list.Select(i => new StockItem { ProductId = Guid.Parse(i.ProductId).ToString(), Quantity = i.Quantity }).OrderBy(i => i.ProductId, StringComparer.Ordinal).ToList();
+        foreach (var item in list) item.ProductId = Guid.Parse(item.ProductId).ToString();
+        return list.OrderBy(i => i.ProductId, StringComparer.Ordinal).ToList();
     }
     private static string Movement(SqliteConnection db, SqliteTransaction tx, string id, int delta, string? orderId, string reason, Actor? actor)
     {

@@ -160,7 +160,9 @@ app.MapPost("/orders", async (CreateOrder input, HttpContext context, OrderStore
         return Results.Problem(statusCode: 400, title: "Tên khách cần 2–100 ký tự; đơn cần 1–50 sản phẩm, số lượng mỗi dòng 1–1000.");
     if (key.Length is < 8 or > 100 || !key.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
         return Results.Problem(statusCode: 400, title: "Cần Idempotency-Key từ 8–100 ký tự chữ, số, dấu - hoặc _.");
-    var items = input.Items.Select(i => new OrderItem(Guid.Parse(i.ProductId).ToString(), i.Quantity)).OrderBy(i => i.ProductId, StringComparer.Ordinal).ToList();
+    if (input.Items.Any(i => i.ExpectedPriceVnd is < 0 or > 1000000000000))
+        return Results.Problem(statusCode: 400, title: "Giá xác nhận không hợp lệ.");
+    var items = input.Items.Select(i => new OrderItem(Guid.Parse(i.ProductId).ToString(), i.Quantity, i.ExpectedPriceVnd)).OrderBy(i => i.ProductId, StringComparer.Ordinal).ToList();
     if (items.Select(i => i.ProductId).Distinct().Count() != items.Count) return Results.Problem(statusCode: 400, title: "Không được lặp sản phẩm trong một đơn.");
     var customerId = input.CustomerId ?? "";
     var canonical = customerId == "" ? JsonSerializer.Serialize(new { customer, items }) : JsonSerializer.Serialize(new { customer, items, customerId });
