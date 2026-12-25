@@ -17,14 +17,14 @@ public sealed class OrderProcessor(OrderStore store, Inventory.InventoryClient i
         catch (RpcException ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning("Chưa hoàn kho cho đơn {OrderId}: {Code}", id, ex.StatusCode);
-            store.DeferReturn(id, ex.StatusCode == StatusCode.FailedPrecondition ? ex.Status.Detail : "Đang chờ kho xác nhận hoàn hàng.");
+            store.Defer(id, true, ex);
         }
     }
 
     public async Task Process(string id, CancellationToken ct)
     {
         using var span = new System.Diagnostics.Activity("Order.Process").SetTag("order.id", id).Start();
-        var order = store.Get(id); if (order is null || order.Status != "Pending") return;
+        var order = store.Get(id); if (order is null || order.Status != "Pending" || order.NextAttemptAt < 0) return;
         var request = new DeductionRequest { OrderId = id, Actor = new() { Id = order.CreatedById, Name = order.CreatedByName } }; request.Items.AddRange(order.RequestedItems.Select(i => new StockItem { ProductId = i.ProductId, Quantity = i.Quantity }));
         try
         {
@@ -39,7 +39,7 @@ public sealed class OrderProcessor(OrderStore store, Inventory.InventoryClient i
         catch (RpcException ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning("Order {OrderId} remains Pending after gRPC {Code}", id, ex.StatusCode);
-            store.Retry(id, order.Attempts);
+            store.Defer(id, false, ex, order.Attempts);
         }
     }
 }

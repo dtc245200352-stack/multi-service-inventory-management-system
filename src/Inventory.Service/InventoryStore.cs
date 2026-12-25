@@ -28,6 +28,7 @@ public sealed partial class InventoryStore
           CREATE TABLE IF NOT EXISTS StockMovements(
             Id TEXT PRIMARY KEY, ProductId TEXT NOT NULL REFERENCES Products(Id), Delta INTEGER NOT NULL,
             OrderId TEXT, Reason TEXT NOT NULL, CreatedAt INTEGER NOT NULL);
+          CREATE INDEX IF NOT EXISTS IX_Movements_Order ON StockMovements(OrderId);
           CREATE INDEX IF NOT EXISTS IX_Movements_Product ON StockMovements(ProductId,CreatedAt);
           CREATE TABLE IF NOT EXISTS ProductEvents(Id TEXT PRIMARY KEY,ProductId TEXT NOT NULL,
             Action TEXT NOT NULL,ActorId TEXT NOT NULL,ActorName TEXT NOT NULL,Reason TEXT NOT NULL,

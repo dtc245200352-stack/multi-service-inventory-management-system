@@ -90,6 +90,14 @@ public static class OperationsApi
             catch (RpcException) when (!ct.IsCancellationRequested) { available = false; }
             return new { InventoryAvailable = available, Items = rows.OrderByDescending(x => x.CreatedAt).Take(250) };
         }).RequireAuthorization("AdminOnly");
+        var system = app.MapGroup("/system").RequireAuthorization("AdminOnly");
+        system.MapGet("/recovery", (OrderStore store) => store.Waiting());
+        system.MapPost("/recovery/{id:guid}/retry", (Guid id, OrderStore store, HttpContext ctx) =>
+        {
+            store.ScheduleRetry(id.ToString(), Who(ctx).Name);
+            return Results.Json(new { Scheduled = true }, statusCode: 202);
+        });
+        system.MapGet("/reconciliation", Reconciliation.Compare);
         app.MapGet("/services", async (ServiceMonitor monitor, CancellationToken ct) => await monitor.Measure(ct)).RequireAuthorization("AdminOnly");
     }
 }

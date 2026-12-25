@@ -10,6 +10,7 @@ public sealed class InventoryGrpc(InventoryStore store) : Inventory.InventoryBas
         try { return Task.FromResult(action()); }
         catch (SqliteException ex) when (ex.SqliteErrorCode is 5 or 6) { throw new RpcException(new Status(StatusCode.Unavailable, "Inventory đang bận. Thử lại với cùng OrderId.")); }
     }
+    public override Task<ReceiptPage> ListReceipts(ReceiptCursor request, ServerCallContext context) => Execute(() => store.Receipts(request));
     public override Task<InventorySummary> GetSummary(Empty request, ServerCallContext context) => Execute(store.Summary);
     public override Task<ProductEventPage> ListProductEvents(MovementQuery request, ServerCallContext context) => Execute(() => store.Events(request));
     public override Task<MovementPage> ListStockMovements(MovementQuery request, ServerCallContext context) => Execute(() => store.Movements(request));

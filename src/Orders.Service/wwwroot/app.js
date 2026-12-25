@@ -201,7 +201,7 @@ async function showOrder(id,quiet=false){
  const [o,events]=await Promise.all([api('/orders/'+id),api('/orders/'+id+'/events')]);if(epoch!==authEpoch||focusedOrder!==id)return;
  $('order-detail').dataset.pending=String(['Pending','Cancelling'].includes(o.status));$('order-detail').replaceChildren();
  for(const[k,v]of [['Mã đơn',o.id],['Khách hàng',o.customerName],['Người tạo',o.createdByName||'Không ghi nhận (dữ liệu cũ)'],['Trạng thái',labels[o.status]],['Ghi chú',o.reason],['Lần xử lý',o.attempts],['Cập nhật',new Date(o.updatedAt).toLocaleString('vi-VN')]]){const line=node('div','detail-line');line.append(node('span','',k),node('strong','',v));$('order-detail').append(line);}
- if(['Pending','Cancelling'].includes(o.status))$('order-detail').append(node('p','sync-warning','Đơn đã được lưu. Hệ thống tự thử lại, trạng thái tại đây tự cập nhật. Không tạo lại đơn mới.'));
+ if(['Pending','Cancelling'].includes(o.status))$('order-detail').append(node('p','sync-warning',o.nextAttemptAt<0?'Đơn đã lưu. Quản trị viên cần kiểm tra mục Đơn cần xử lý.':'Đơn đã được lưu. Hệ thống tự thử lại, trạng thái tại đây tự cập nhật. Không tạo lại đơn mới.'));
  for(const item of o.requestedItems){const product=o.lines.find(p=>p.productId===item.productId)||products.find(p=>p.id===item.productId);const line=node('div','detail-line');line.append(node('span','',product?.name||item.productId),node('span','',`× ${item.quantity}`));$('order-detail').append(line);}
  if(o.status==='Accepted'){const line=node('div','detail-line');line.append(node('strong','','Tổng tiền'),node('strong','',money(o.totalVnd)));$('order-detail').append(line);}
  $('order-detail').append(node('h3','','Lịch sử xử lý'));

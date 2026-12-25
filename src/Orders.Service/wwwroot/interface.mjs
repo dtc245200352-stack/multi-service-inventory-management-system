@@ -16,6 +16,8 @@ const paths={
  sales:'M3 3v18h18 M7 14l4-5 4 3 6-7',
  staff:'M2 21a7 6 0 0 1 14 0 M5 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0 M16 12l2 2 4-5',
  activity:'M2 12h5l3-9 4 18 3-9h5',
+ recovery:'M4 11a8 8 0 1 1 2 6 M4 5v6h6 M12 8v5 M12 16v.2',
+ reconciliation:'M4 6h16 M16 2l4 4-4 4 M20 18H4 M8 14l-4 4 4 4',
  traces:'M3 5h6v5H3z M15 14h6v5h-6z M6 10v6h9 M15 4v5h6V4z M9 7h6',
  services:'M3 4h18v6H3z M3 14h18v6H3z M6 7h1 M6 17h1',
  settings:'M9 3h6l.5 2.5 2 1.2 2.5-.5 2 4-2 1.6v2.4l1.5 1.6-2.5 4-2.3-.9-2 1.1-.7 2H9l-.8-2.6-2-1.1-2.4.6-2-4 2-1.6V11L2 9.5l2.4-4 2.2 1 2-1.3z M8.5 12a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0',

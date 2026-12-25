@@ -21,6 +21,8 @@ public sealed partial class OrderStore
         using var cmd = Command(db, """
             CREATE TABLE IF NOT EXISTS Customers(Id TEXT PRIMARY KEY, Name TEXT NOT NULL, Phone TEXT NOT NULL, Address TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS AppLog(CreatedAt INTEGER, Actor TEXT, Description TEXT);
+            CREATE TABLE IF NOT EXISTS RecoveryFailures(
+                OrderId TEXT, Phase TEXT, Code TEXT NOT NULL, Failures INTEGER NOT NULL, PRIMARY KEY(OrderId,Phase));
             CREATE TABLE IF NOT EXISTS Cancellations(
                 OrderId TEXT PRIMARY KEY, Status TEXT NOT NULL, ActorId TEXT, ActorName TEXT, Reason TEXT,
                 Message TEXT, UpdatedAt INTEGER, NextAttemptAt INTEGER);
@@ -114,7 +116,7 @@ public sealed partial class OrderStore
     public ReturnRequest? GetReturn(string id)
     {
         using var db = Open();
-        using var cmd = Command(db, "SELECT ActorId,ActorName,Reason FROM Cancellations WHERE OrderId=$id AND Status='Cancelling'", ("$id", id));
+        using var cmd = Command(db, "SELECT ActorId,ActorName,Reason FROM Cancellations WHERE OrderId=$id AND Status='Cancelling' AND NextAttemptAt>=0", ("$id", id));
         using var r = cmd.ExecuteReader();
         return r.Read() ? new ReturnRequest { OrderId = id, Actor = new() { Id = r.GetString(0), Name = r.GetString(1) }, Reason = r.GetString(2) } : null;
     }
@@ -122,18 +124,10 @@ public sealed partial class OrderStore
     public List<string> ReturnsDue()
     {
         using var db = Open();
-        using var cmd = Command(db, "SELECT OrderId FROM Cancellations WHERE Status='Cancelling' AND NextAttemptAt<=$now ORDER BY NextAttemptAt LIMIT 10", ("$now", Now));
+        using var cmd = Command(db, "SELECT OrderId FROM Cancellations WHERE Status='Cancelling' AND NextAttemptAt>=0 AND NextAttemptAt<=$now ORDER BY NextAttemptAt LIMIT 10", ("$now", Now));
         using var r = cmd.ExecuteReader(); var ids = new List<string>();
         while (r.Read()) ids.Add(r.GetString(0));
         return ids;
-    }
-
-    public void DeferReturn(string id, string message)
-    {
-        using var db = Open();
-        using var cmd = Command(db, "UPDATE Cancellations SET Message=$message,NextAttemptAt=$next WHERE OrderId=$id AND Status='Cancelling'",
-            ("$message", message), ("$next", Now+5000), ("$id", id));
-        cmd.ExecuteNonQuery();
     }
 
     public void CloseReturn(ReturnRequest request)

@@ -30,6 +30,8 @@ const menu=[
   ['activity','Nhật ký hoạt động','250 hoạt động gần nhất từ đơn hàng và kho.','admin'],
   ['services','Trạng thái dịch vụ','Theo dõi kết nối, thời gian phản hồi và đơn cần xử lý lại.','admin'],
   ['traces','Truy vết giao dịch','Tìm theo mã đơn hoặc mã truy vết. Chọn một lượt gọi để xem các bước liên quan.','admin'],
+ ['recovery','Đơn cần xử lý','Theo dõi lỗi, kiểm tra các đơn chờ quá một phút và yêu cầu xử lý lại.','admin'],
+ ['reconciliation','Đối soát giao dịch','So sánh đơn với biên nhận trừ, hoàn hàng và từng biến động trong kho.','admin'],
  ['settings','Cài đặt','Tên cửa hàng và ngưỡng cảnh báo dùng chung.','admin']]]
 ];
 const kinds={initial:'Tồn ban đầu',adjust:'Điều chỉnh',in:'Nhập kho',out:'Xuất riêng',count:'Kiểm kê',sale:'Bán hàng',return:'Hoàn hàng'};
@@ -135,10 +137,12 @@ export function createWorkspace({$,node,button,api,labels,money,roleNames,notice
   });
  }
  async function load(id,token){
-  const requests={traces:'/system/traces',staff:'/staff',activity:'/activity',services:'/services',customer:'/customers',create:'/customers'};
+  const requests={recovery:'/system/recovery',reconciliation:'/system/reconciliation',traces:'/system/traces',staff:'/staff',activity:'/activity',services:'/services',customer:'/customers',create:'/customers'};
   const t=performance.now();
   const data=requests[id]?await api(requests[id]):null;
   if(token!==generation)return;
+  if(id==='recovery')return recovery(data);
+  if(id==='reconciliation')return reconciliation(data);
   if(id==='traces')return traces(data);
   if(id==='services')return services(data,performance.now()-t);
   if(id==='activity')return activity(data);
@@ -312,7 +316,7 @@ export function createWorkspace({$,node,button,api,labels,money,roleNames,notice
    const reason=field(form,'Lý do hủy','',{minLength:3,maxLength:200});
    return async()=>{
     const result=await save('/orders/'+order.id+'/cancel',{reason:reason.value});
-    return result.status==='Cancelled'?'Đã hủy đơn và hoàn kho.':'Đã ghi nhận hủy đơn. Hệ thống sẽ tự thử lại khi kho sẵn sàng.';
+    return result.nextAttemptAt<0?result.reason:result.status==='Cancelled'?'Đã hủy đơn và hoàn kho.':'Đã ghi nhận hủy đơn. Hệ thống sẽ tự thử lại khi kho sẵn sàng.';
    };
   },'Xác nhận hủy và hoàn kho');
  }
@@ -513,6 +517,31 @@ export function createWorkspace({$,node,button,api,labels,money,roleNames,notice
  function activity(data){
   area.replaceChildren(grid('Hoạt động gần đây',['Thời gian','Tài khoản','Nội dung'],data.items,x=>[date(x.createdAt),x.actor,x.description]));
   if(!data.inventoryAvailable)area.prepend(node('p','sync-warning','Chưa lấy được hoạt động từ kho.'));
+ }
+ function recovery(rows){
+  function retry(r){
+   formDialog('Thử lại đơn '+short(r.id),form=>{
+    form.append(node('p','',r.reason),node('p','muted','Kiểm tra nguyên nhân trước khi tiếp tục. Hệ thống dùng lại mã đơn gốc để tránh trừ hoặc hoàn kho hai lần.'));
+    return async()=>{
+     await save('/system/recovery/'+r.id+'/retry',{});
+     return 'Đã lên lịch xử lý lại. Bấm Làm mới để kiểm tra kết quả.';
+    };
+   },'Yêu cầu thử lại');
+  }
+  const state=r=>r.paused?'paused':r.overdue?'late':'waiting';
+  area.replaceChildren(metrics(['Đơn đang chờ',rows.length],['Cần can thiệp',rows.filter(r=>r.paused).length],['Chờ từ 1 phút',rows.filter(r=>r.overdue).length]),
+   grid('Hàng chờ xử lý',['Đơn hàng','Bắt đầu','Trạng thái','Nguyên nhân','Số lỗi','Lần thử tới','Thao tác'],rows,r=>[
+    orderLink(r.id),date(r.createdAt),group('',labels[r.status],r.paused?badge('Tạm dừng','out'):r.overdue?badge('Chờ lâu','low'):''),
+    group('',r.reason,node('small','muted',r.code)),r.failures,r.paused?'Đã dừng':r.nextAttemptAt>Date.now()?date(r.nextAttemptAt):'Đến lượt',
+    r.nextAttemptAt!==0?edit('Thử lại',()=>retry(r)):'Đã lên lịch'
+   ],selector('Tất cả đơn chờ',{paused:'Tạm dừng',late:'Chờ lâu, tự thử lại',waiting:'Đang chờ'},state)));
+ }
+ function reconciliation(data){
+  area.replaceChildren(metrics(['Đơn đã đọc',data.total],['Khớp dữ liệu',data.matched],['Chưa kết thúc',data.pending],['Cần kiểm tra',data.differences.length]),
+   group('panel pad',node('h2','',data.differences.length?'Phát hiện chênh lệch':'Không phát hiện chênh lệch ở các đơn đã kết thúc'),
+    node('p','muted','Bắt đầu lúc '+date(data.startedAt)+'. Dữ liệu hai dịch vụ được đọc lần lượt. Hãy kiểm tra lại khi giao dịch hoàn tất trước khi điều chỉnh kho.')),
+   grid('Chênh lệch cần kiểm tra',['Mã đơn','Trạng thái','Nội dung'],data.differences,r=>[
+    r.status==='Missing'?r.id:orderLink(r.id),labels[r.status]||'Thiếu đơn',r.reason]));
  }
  function traces(data){
   const ok=r=>r.outcome==='OK'||/^[23]/.test(r.outcome);

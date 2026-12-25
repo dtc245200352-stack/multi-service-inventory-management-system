@@ -80,7 +80,7 @@ public sealed partial class OrderStore
         while (reader.Read()) items.Add(Read(reader));
         return new(items, total, totalAll, page, pageSize);
     }
-    public List<string> Pending() { using var db = Open(); using var command = Command(db, "SELECT Id FROM Orders WHERE Status='Pending' AND NextAttemptAt <= $now ORDER BY NextAttemptAt,CreatedAt LIMIT 10", ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())); using var r = command.ExecuteReader(); var ids = new List<string>(); while (r.Read()) ids.Add(r.GetString(0)); return ids; }
+    public List<string> Pending() { using var db = Open(); using var command = Command(db, "SELECT Id FROM Orders WHERE Status='Pending' AND NextAttemptAt >= 0 AND NextAttemptAt <= $now ORDER BY NextAttemptAt,CreatedAt LIMIT 10", ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())); using var r = command.ExecuteReader(); var ids = new List<string>(); while (r.Read()) ids.Add(r.GetString(0)); return ids; }
     public void Complete(string id, bool accepted, string reason, List<OrderLineView> lines)
     {
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false); using var command = Command(db, "UPDATE Orders SET Status=$status,Reason=$reason,ResultJson=$result,Attempts=Attempts+1,UpdatedAt=$now WHERE Id=$id AND Status='Pending'", ("$id", id), ("$status", accepted ? "Accepted" : "Rejected"), ("$reason", reason), ("$result", JsonSerializer.Serialize(lines)), ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())); command.Transaction = tx;
@@ -120,10 +120,5 @@ public sealed partial class OrderStore
         command.Transaction = tx;
         using var row = command.ExecuteReader(); row.Read();
         return new { Recent = recent, Total = row.GetInt64(0), Pending = row.GetInt64(1), Accepted = row.GetInt64(2), Rejected = row.GetInt64(3), Cancelling = row.GetInt64(5), Cancelled = row.GetInt64(6), Retrying = row.GetInt64(7), OldestPendingAt = row.IsDBNull(4) ? (long?)null : row.GetInt64(4), GeneratedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
-    }
-    public void Retry(string id, int attempts)
-    {
-        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        using var db = Open(); using var command = Command(db, "UPDATE Orders SET Attempts=Attempts+1,Reason='Chưa xác nhận được tồn kho. Hệ thống sẽ thử lại.',NextAttemptAt=$next,UpdatedAt=$now WHERE Id=$id AND Status='Pending'", ("$id", id), ("$next", now + (long)Math.Min(30000, 1000 * Math.Pow(2, Math.Min(attempts, 5)))), ("$now", now)); command.ExecuteNonQuery();
     }
 }
