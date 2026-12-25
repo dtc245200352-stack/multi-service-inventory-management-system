@@ -47,14 +47,17 @@ if (string.IsNullOrWhiteSpace(serviceKey) || serviceKey.Length < 32) throw new I
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
 builder.Services.AddSingleton(GrpcChannel.ForAddress(builder.Configuration["InventoryUrl"] ?? "http://localhost:5182"));
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<Telemetry>();
 builder.Services.AddSingleton<InventoryCircuitBreaker>();
 builder.Services.AddSingleton(sp => new Inventory.InventoryClient(sp.GetRequiredService<GrpcChannel>()
-    .Intercept(sp.GetRequiredService<InventoryCircuitBreaker>(), new ServiceKeyClientInterceptor(serviceKey))));
+    .Intercept(sp.GetRequiredService<Telemetry>(), sp.GetRequiredService<InventoryCircuitBreaker>(), new ServiceKeyClientInterceptor(serviceKey))));
 builder.Services.AddSingleton<ServiceMonitor>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ServiceMonitor>());
 builder.Services.AddSingleton<OrderStore>(); builder.Services.AddSingleton<OrderProcessor>(); builder.Services.AddHostedService<OrderRecovery>();
 var app = builder.Build(); app.Services.GetRequiredService<OrderStore>(); app.Services.GetRequiredService<AuthStore>();
 app.UseExceptionHandler();
+app.Use(app.Services.GetRequiredService<Telemetry>().Track);
+app.MapGet("/system/traces", (Telemetry traces) => traces.Read()).RequireAuthorization("AdminOnly");
 app.Use(async (ctx, next) =>
 {
     ctx.Response.Headers.XContentTypeOptions = "nosniff";
@@ -166,6 +169,7 @@ app.MapPost("/orders", async (CreateOrder input, HttpContext context, OrderStore
     key = ctxUserId(context) + ":" + key;
     var result = store.Create(key, hash, customer, items, ctxUserId(context), context.User.Identity!.Name!, customerId);
     if (result.Conflict) return Results.Problem(statusCode: 409, title: "Idempotency-Key đã được dùng cho nội dung khác.");
+    System.Diagnostics.Activity.Current?.SetTag("order.id", result.Id);
     await processor.Process(result.Id, context.RequestAborted);
     var order = store.Get(result.Id)!;
     context.Response.Headers.Location = "/orders/" + order.Id;

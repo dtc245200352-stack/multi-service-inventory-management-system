@@ -29,7 +29,8 @@ const menu=[
   ['staff','Quản lý nhân viên','Phân quyền, đặt lại mật khẩu và kiểm soát truy cập.','admin'],
   ['activity','Nhật ký hoạt động','250 hoạt động gần nhất từ đơn hàng và kho.','admin'],
   ['services','Trạng thái dịch vụ','Theo dõi kết nối, thời gian phản hồi và đơn cần xử lý lại.','admin'],
-  ['settings','Cài đặt','Tên cửa hàng và ngưỡng cảnh báo dùng chung.','admin']]]
+  ['traces','Truy vết giao dịch','Tìm theo mã đơn hoặc mã truy vết. Chọn một lượt gọi để xem các bước liên quan.','admin'],
+ ['settings','Cài đặt','Tên cửa hàng và ngưỡng cảnh báo dùng chung.','admin']]]
 ];
 const kinds={initial:'Tồn ban đầu',adjust:'Điều chỉnh',in:'Nhập kho',out:'Xuất riêng',count:'Kiểm kê',sale:'Bán hàng',return:'Hoàn hàng'};
 const date=ms=>new Date(ms).toLocaleString('vi-VN');
@@ -134,10 +135,11 @@ export function createWorkspace({$,node,button,api,labels,money,roleNames,notice
   });
  }
  async function load(id,token){
-  const requests={staff:'/staff',activity:'/activity',services:'/services',customer:'/customers',create:'/customers'};
+  const requests={traces:'/system/traces',staff:'/staff',activity:'/activity',services:'/services',customer:'/customers',create:'/customers'};
   const t=performance.now();
   const data=requests[id]?await api(requests[id]):null;
   if(token!==generation)return;
+  if(id==='traces')return traces(data);
   if(id==='services')return services(data,performance.now()-t);
   if(id==='activity')return activity(data);
   if(id==='staff')return staff(data);
@@ -511,6 +513,30 @@ export function createWorkspace({$,node,button,api,labels,money,roleNames,notice
  function activity(data){
   area.replaceChildren(grid('Hoạt động gần đây',['Thời gian','Tài khoản','Nội dung'],data.items,x=>[date(x.createdAt),x.actor,x.description]));
   if(!data.inventoryAvailable)area.prepend(node('p','sync-warning','Chưa lấy được hoạt động từ kho.'));
+ }
+ function traces(data){
+  const ok=r=>r.outcome==='OK'||/^[23]/.test(r.outcome);
+  const format=ms=>ms==null?'—':number(ms)+' ms';
+  function details(row){
+   const records=data.rows.filter(r=>r.traceId===row.traceId).reverse().sort((a,b)=>a.createdAt-b.createdAt);
+   const box=modal('Các bước xử lý',true);
+   box.append(node('p','trace-code','Trace ID · '+row.traceId));
+   for(const step of records){
+    const card=group('trace-step',group('actions',badge(step.outcome,ok(step)?'':'out'),node('strong','',step.operation),format(step.durationMs)),
+     node('small','muted','Orders · '+date(step.createdAt)+' · '+step.spanId));
+    if(step.inventorySpan)card.append(node('p','', '↳ Inventory · '+step.inventorySpan+' · '+format(step.inventoryMs)));
+    box.append(card);
+   }
+  }
+  const rate=data.calls?number(Math.round(10000*(data.calls-data.failures)/data.calls)/100)+'%':'—';
+  const filter=selector('Tất cả kết quả',{ok:'Thành công',error:'Lỗi'},r=>ok(r)?'ok':'error');
+  area.replaceChildren(metrics(['Lượt gọi gRPC',data.calls],['Thành công',rate],['Lượt lỗi',data.failures],['Độ trễ P95',format(data.p95Ms)]),
+   node('p','muted','Tối đa '+number(data.capacity)+' bước gần nhất từ khi Orders khởi động. Bấm Làm mới để cập nhật.'),
+   grid('Lịch sử truy vết',['Thời gian','Mã đơn','Thao tác','Kết quả','Thời lượng','Mã truy vết'],data.rows,r=>[
+    date(r.createdAt),r.orderId?orderLink(r.orderId):'',r.operation,badge(r.outcome,ok(r)?'':'out'),format(r.durationMs),
+    edit(r.traceId.slice(0,10)+'…',()=>details(r))],filter),
+   chart('gRPC theo phút · Tổng lượt / Lỗi',data.trend.map(b=>({label:new Date(b.createdAt).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}),values:[b.calls,b.errors]}))),
+   chart('Độ trễ trung bình theo phút (ms)',data.trend.map(b=>({label:new Date(b.createdAt).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}),values:[b.meanMs]}))));
  }
  function services(d,elapsed){
   const measured=[['Order API · yêu cầu hiện tại',elapsed],['Order DB · tổng hợp đơn',d.orderMs],['Inventory Service · gRPC',d.grpcMs],['Inventory DB · qua gRPC',d.inventoryMs]];

@@ -336,3 +336,6 @@ meter+meter::-moz-meter-bar{background:#7186df}
  .alert-metrics .metric>span,.alert-metrics small{font-size:11px}
  .alert-metrics .metric:after{display:none}
 }
+.trace-code,.trace-step{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.trace-step{border-left:3px solid var(--accent,#146c5a);padding:6px 14px;margin:16px 0}
+.trace-step p,.trace-step small{display:block;margin:6px 0 0}

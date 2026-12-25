@@ -6,6 +6,7 @@ public sealed class OrderProcessor(OrderStore store, Inventory.InventoryClient i
 {
     public async Task Refund(string id, CancellationToken ct)
     {
+        using var span = new System.Diagnostics.Activity("Order.Refund").SetTag("order.id", id).Start();
         var request = store.GetReturn(id);
         if (request == null) return;
         try
@@ -22,6 +23,7 @@ public sealed class OrderProcessor(OrderStore store, Inventory.InventoryClient i
 
     public async Task Process(string id, CancellationToken ct)
     {
+        using var span = new System.Diagnostics.Activity("Order.Process").SetTag("order.id", id).Start();
         var order = store.Get(id); if (order is null || order.Status != "Pending") return;
         var request = new DeductionRequest { OrderId = id, Actor = new() { Id = order.CreatedById, Name = order.CreatedByName } }; request.Items.AddRange(order.RequestedItems.Select(i => new StockItem { ProductId = i.ProductId, Quantity = i.Quantity }));
         try
