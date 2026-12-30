@@ -1,4 +1,8 @@
-# Hệ thống quản lý tồn kho đa dịch vụ — Đề tài 13
+# Đề tài 13 – Hệ thống quản lý tồn kho đa dịch vụ
+
+| Sinh viên thực hiện | Mã sinh viên |
+| --- | --- |
+| Diệp Hải Nam | `dtc245200352` |
 
 Dự án độc lập cho đề tài **Order Service gọi Inventory Service qua gRPC**, mỗi service sở hữu database riêng. Ứng dụng Stockflow có giao diện tiếng Việt, đăng nhập và phân quyền nhân viên; quản lý sản phẩm, điều chỉnh tồn và đặt/tra cứu đơn hàng.
 
